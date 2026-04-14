@@ -1,0 +1,295 @@
+import type {
+  PostgresCommandExecutor,
+  SqlValue,
+} from "@/features/data-platform/repositories/types";
+import { buildBulkInsertStatement } from "@/features/data-platform/repositories/sql";
+
+type SqlRow = Record<string, SqlValue>;
+
+export type StockReferenceInput = {
+  symbol: string;
+  name?: string | null;
+  exchange?: string;
+  country?: string | null;
+  sector?: string | null;
+  industry?: string | null;
+  subSector?: string | null;
+  status?: string | null;
+  typeCompany?: string | null;
+  listingBoard?: string | null;
+  isActive?: boolean;
+  isTradeable?: boolean;
+  stockbitCompanyId?: string | null;
+  iconUrl?: string | null;
+  corpactionActive?: boolean;
+  corpaction?: Record<string, unknown> | null;
+  notation?: unknown[];
+  indexes?: string[];
+  catalogs?: unknown[];
+  source?: string;
+  lastSeenAt?: Date;
+  metadata?: Record<string, unknown>;
+};
+
+export type BrokerReferenceInput = {
+  code: string;
+  name: string;
+  permission?: string | null;
+  brokerGroup?: string | null;
+  investorType?: string | null;
+  isActive?: boolean;
+  topRank?: number | null;
+  source?: string;
+  lastSeenAt?: Date;
+  metadata?: Record<string, unknown>;
+};
+
+export interface ReferenceWriteRepository {
+  ensureStocks(symbols: string[]): Promise<void>;
+  upsertStocks(stocks: StockReferenceInput[]): Promise<void>;
+  upsertBrokers(brokers: BrokerReferenceInput[]): Promise<void>;
+}
+
+function toJsonString(value: unknown) {
+  return JSON.stringify(value ?? {});
+}
+
+export function createReferenceWriteRepository(
+  executor: PostgresCommandExecutor,
+): ReferenceWriteRepository {
+  return {
+    async ensureStocks(symbols) {
+      const normalizedSymbols = Array.from(
+        new Set(
+          symbols
+            .map((symbol) => symbol.trim().toUpperCase())
+            .filter(Boolean),
+        ),
+      );
+
+      if (normalizedSymbols.length === 0) {
+        return;
+      }
+
+      const statement = buildBulkInsertStatement(
+        "app.stocks",
+        [
+          "symbol",
+          "name",
+          "exchange",
+          "country",
+          "sector",
+          "industry",
+          "sub_sector",
+          "status",
+          "type_company",
+          "listing_board",
+          "is_active",
+          "is_tradeable",
+          "stockbit_company_id",
+          "icon_url",
+          "corpaction_active",
+          "corpaction_json",
+          "notation_json",
+          "indexes_json",
+          "catalogs_json",
+          "source",
+          "last_seen_at",
+          "metadata",
+        ],
+        normalizedSymbols.map((symbol) => ({
+          symbol,
+          name: null,
+          exchange: "IDX",
+          country: null,
+          sector: null,
+          industry: null,
+          sub_sector: null,
+          status: null,
+          type_company: null,
+          listing_board: null,
+          is_active: true,
+          is_tradeable: true,
+          stockbit_company_id: null,
+          icon_url: null,
+          corpaction_active: false,
+          corpaction_json: toJsonString({}),
+          notation_json: toJsonString([]),
+          indexes_json: toJsonString([]),
+          catalogs_json: toJsonString([]),
+          source: "stockbit",
+          last_seen_at: null,
+          metadata: toJsonString({}),
+        })),
+        {
+          conflictColumns: ["symbol"],
+        },
+      );
+
+      await executor.execute(statement);
+    },
+
+    async upsertStocks(stocks) {
+      const bySymbol = new Map<string, SqlRow>();
+
+      for (const stock of stocks) {
+        const symbol = stock.symbol.trim().toUpperCase();
+        if (!symbol) {
+          continue;
+        }
+
+        bySymbol.set(symbol, {
+          symbol,
+          name: stock.name ?? null,
+          exchange: stock.exchange ?? "IDX",
+          country: stock.country ?? null,
+          sector: stock.sector ?? null,
+          industry: stock.industry ?? stock.subSector ?? null,
+          sub_sector: stock.subSector ?? stock.industry ?? null,
+          status: stock.status ?? null,
+          type_company: stock.typeCompany ?? null,
+          listing_board: stock.listingBoard ?? null,
+          is_active: stock.isActive ?? true,
+          is_tradeable: stock.isTradeable ?? true,
+          stockbit_company_id: stock.stockbitCompanyId ?? null,
+          icon_url: stock.iconUrl ?? null,
+          corpaction_active: stock.corpactionActive ?? false,
+          corpaction_json: toJsonString(stock.corpaction ?? {}),
+          notation_json: toJsonString(stock.notation ?? []),
+          indexes_json: toJsonString(stock.indexes ?? []),
+          catalogs_json: toJsonString(stock.catalogs ?? []),
+          source: stock.source ?? "stockbit",
+          last_seen_at: stock.lastSeenAt ?? null,
+          metadata: toJsonString(stock.metadata ?? {}),
+        });
+      }
+
+      const normalizedSymbols = Array.from(bySymbol.values());
+
+      if (normalizedSymbols.length === 0) {
+        return;
+      }
+
+      const statement = buildBulkInsertStatement(
+        "app.stocks",
+        [
+          "symbol",
+          "name",
+          "exchange",
+          "country",
+          "sector",
+          "industry",
+          "sub_sector",
+          "status",
+          "type_company",
+          "listing_board",
+          "is_active",
+          "is_tradeable",
+          "stockbit_company_id",
+          "icon_url",
+          "corpaction_active",
+          "corpaction_json",
+          "notation_json",
+          "indexes_json",
+          "catalogs_json",
+          "source",
+          "last_seen_at",
+          "metadata",
+        ],
+        normalizedSymbols,
+        {
+          conflictColumns: ["symbol"],
+          updateColumns: [
+            "name",
+            "exchange",
+            "country",
+            "sector",
+            "industry",
+            "sub_sector",
+            "status",
+            "type_company",
+            "listing_board",
+            "is_active",
+            "is_tradeable",
+            "stockbit_company_id",
+            "icon_url",
+            "corpaction_active",
+            "corpaction_json",
+            "notation_json",
+            "indexes_json",
+            "catalogs_json",
+            "source",
+            "last_seen_at",
+            "metadata",
+          ],
+        },
+      );
+
+      await executor.execute(statement);
+    },
+
+    async upsertBrokers(brokers) {
+      const byCode = new Map<string, SqlRow>();
+
+      for (const broker of brokers) {
+        const code = broker.code.trim().toUpperCase();
+        const name = broker.name?.trim();
+        if (!code || !name) {
+          continue;
+        }
+
+        byCode.set(code, {
+          code,
+          name,
+          permission: broker.permission ?? null,
+          broker_group: broker.brokerGroup ?? null,
+          is_active: broker.isActive ?? true,
+          investor_type: broker.investorType ?? null,
+          top_rank: broker.topRank ?? null,
+          source: broker.source ?? "stockbit",
+          last_seen_at: broker.lastSeenAt ?? null,
+          metadata: toJsonString(broker.metadata ?? {}),
+        });
+      }
+
+      const normalizedBrokers = Array.from(byCode.values());
+
+      if (normalizedBrokers.length === 0) {
+        return;
+      }
+
+      const statement = buildBulkInsertStatement(
+        "app.brokers",
+        [
+          "code",
+          "name",
+          "permission",
+          "broker_group",
+          "is_active",
+          "investor_type",
+          "top_rank",
+          "source",
+          "last_seen_at",
+          "metadata",
+        ],
+        normalizedBrokers,
+        {
+          conflictColumns: ["code"],
+          updateColumns: [
+            "name",
+            "permission",
+            "broker_group",
+            "is_active",
+            "investor_type",
+            "top_rank",
+            "source",
+            "last_seen_at",
+            "metadata",
+          ],
+        },
+      );
+
+      await executor.execute(statement);
+    },
+  };
+}

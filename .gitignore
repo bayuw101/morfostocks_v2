@@ -1,0 +1,8 @@
+.next
+.next-stale-buildcheck
+node_modules
+dist
+coverage
+.env
+*.tsbuildinfo
+teamviewer.deb
