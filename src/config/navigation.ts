@@ -1,5 +1,14 @@
 import type { LucideIcon } from "lucide-react";
-import { Activity, BarChart3, CandlestickChart, Database, Target, Users } from "lucide-react";
+import {
+  Activity,
+  BarChart3,
+  BookOpen,
+  CandlestickChart,
+  Database,
+  Sigma,
+  Target,
+  Users,
+} from "lucide-react";
 import { appRoutes } from "@/config/routes";
 
 export type NavigationItem = {
@@ -23,6 +32,12 @@ export const primaryNavigation: NavigationItem[] = [
     icon: BarChart3,
   },
   {
+    href: appRoutes.fundamental,
+    label: "Fundamental",
+    description: "Explainable fundamental screening workspace",
+    icon: Sigma,
+  },
+  {
     href: appRoutes.bandarSponsorship,
     label: "Bandar Intel",
     description: "Tier broker sponsorship intelligence workspace",
@@ -35,6 +50,12 @@ export const primaryNavigation: NavigationItem[] = [
     icon: Activity,
   },
   {
+    href: appRoutes.orderbook,
+    label: "Orderbook",
+    description: "Realtime multi-symbol orderbook monitor",
+    icon: BookOpen,
+  },
+  {
     href: appRoutes.shareholders,
     label: "Ownership",
     description: "Latest >1% holder analysis workspace",
@@ -42,8 +63,8 @@ export const primaryNavigation: NavigationItem[] = [
   },
   {
     href: appRoutes.stockAnalysisBase,
-    label: "Stock Detail",
-    description: "Per-stock analysis workspace",
+    label: "Technical Analysis",
+    description: "Technical screener and per-symbol analysis workspace",
     icon: CandlestickChart,
   },
 ];

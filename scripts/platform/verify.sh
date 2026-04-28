@@ -70,8 +70,8 @@ clickhouse_analytics_count=$(
     tr -d '[:space:]'
 )
 
-if [ "$clickhouse_analytics_count" != "7" ]; then
-  echo "ClickHouse verification failed: expected exactly 7 analytics tables, found $clickhouse_analytics_count."
+if [ "$clickhouse_analytics_count" != "12" ]; then
+  echo "ClickHouse verification failed: expected exactly 12 analytics tables, found $clickhouse_analytics_count."
   exit 1
 fi
 
@@ -80,12 +80,12 @@ clickhouse_expected_count=$(
     clickhouse-client \
     --user "${CLICKHOUSE_USER:-default}" \
     --password "${CLICKHOUSE_PASSWORD:-morfostocks}" \
-    --query "SELECT count() FROM system.tables WHERE database = 'analytics' AND name IN ('broker_flow_daily', 'trade_flow_daily', 'trade_flow_tier_daily', 'trade_flow_zone_daily', 'trade_flow_tier_broker_daily', 'trade_flow_zone_broker_daily', 'net_pressure_trade_raw');" |
+    --query "SELECT count() FROM system.tables WHERE database = 'analytics' AND name IN ('broker_flow_daily', 'trade_flow_daily', 'trade_flow_tier_daily', 'trade_flow_zone_daily', 'trade_flow_tier_broker_daily', 'trade_flow_zone_broker_daily', 'trade_flow_session_daily', 'trade_flow_session_tier_daily', 'trade_flow_session_zone_daily', 'trade_flow_session_tier_broker_daily', 'trade_flow_session_zone_broker_daily', 'net_pressure_trade_raw');" |
     tr -d '[:space:]'
 )
 
-if [ "$clickhouse_expected_count" != "7" ]; then
-  echo "ClickHouse verification failed: analytics table inventory mismatch ($clickhouse_expected_count of 7 found)."
+if [ "$clickhouse_expected_count" != "12" ]; then
+  echo "ClickHouse verification failed: analytics table inventory mismatch ($clickhouse_expected_count of 12 found)."
   exit 1
 fi
 
@@ -128,6 +128,20 @@ clickhouse_trade_flow_tier_columns=$(
 
 if [ "$clickhouse_trade_flow_tier_columns" != "7" ]; then
   echo "ClickHouse verification failed: expected 7 normalized trade_flow_tier_daily columns, found $clickhouse_trade_flow_tier_columns."
+  exit 1
+fi
+
+clickhouse_trade_flow_session_daily_columns=$(
+  docker compose exec -T clickhouse \
+    clickhouse-client \
+    --user "${CLICKHOUSE_USER:-default}" \
+    --password "${CLICKHOUSE_PASSWORD:-morfostocks}" \
+    --query "SELECT count() FROM system.columns WHERE database = 'analytics' AND table = 'trade_flow_session_daily' AND name IN ('session_scope', 'total_net_value', 'bigplayer_net_value', 'retail_net_value', 'zone_model', 'liquidity_band', 'profile_date');" |
+    tr -d '[:space:]'
+)
+
+if [ "$clickhouse_trade_flow_session_daily_columns" != "7" ]; then
+  echo "ClickHouse verification failed: expected 7 session trade_flow_session_daily columns, found $clickhouse_trade_flow_session_daily_columns."
   exit 1
 fi
 

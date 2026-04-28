@@ -4,14 +4,17 @@ export const appRoutes = {
   appHome: "/app",
   collectors: "/app/collectors",
   brokerflow: "/app/analysis/brokerflow",
+  fundamental: "/app/analysis/fundamental",
   bandarSponsorship: "/app/analysis/bandar-sponsorship",
   netPressure: "/app/analysis/net-pressure",
+  orderbook: "/app/analysis/orderbook",
   shareholders: "/app/analysis/shareholders",
-  stockAnalysisBase: "/app/analysis/stocks",
+  technicalAnalysisBase: "/app/analysis/technical",
+  stockAnalysisBase: "/app/analysis/technical",
 } as const;
 
 export const indexableRoutes = [appRoutes.landing] as const;
 
 export function getStockAnalysisRoute(symbol: string) {
-  return `${appRoutes.stockAnalysisBase}/${symbol.trim().toUpperCase()}`;
+  return `${appRoutes.technicalAnalysisBase}/${symbol.trim().toUpperCase()}`;
 }

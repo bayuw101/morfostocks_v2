@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { Panel } from "@/components/ui/panel";
 import { cn } from "@/lib/cn";
 import { getStockAnalysisRoute } from "@/config/routes";
-import type { BandarSponsorshipRow } from "@/features/bandar-sponsorship/types";
+import type { BandarSponsorshipDirection, BandarSponsorshipRow } from "@/features/bandar-sponsorship/types";
 import {
   formatCompactValue,
   formatFullValue,
@@ -27,9 +28,12 @@ function StockIcon({ symbol, iconUrl }: { symbol: string; iconUrl: string | null
   return (
     <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[color:var(--border)] bg-[color:var(--surface-subtle)]">
       {showImage ? (
-        <img
+        <Image
           src={iconUrl ?? ""}
           alt={`${symbol} logo`}
+          width={32}
+          height={32}
+          unoptimized
           className="h-full w-full object-cover"
           onError={() => setFailed(true)}
         />
@@ -48,31 +52,124 @@ function getScoreTone(value: number) {
   return "text-[color:var(--foreground)]";
 }
 
-function getDirectionClasses(direction: BandarSponsorshipRow["sponsorDirection"]) {
+function getDirectionClasses(direction: BandarSponsorshipDirection) {
   if (direction === "ACCUM") return "bg-[color:var(--success-soft)] text-[color:var(--success)]";
   if (direction === "DIST") return "bg-[color:var(--danger-soft)] text-[color:var(--danger)]";
   return "bg-[color:var(--surface-subtle)] text-[color:var(--muted-foreground)]";
 }
 
-function ScoreBar({ value, max = 100 }: { value: number; max?: number }) {
-  const width = Math.max((value / max) * 100, 2);
-  const tone = value >= 72 ? "bg-[color:var(--success)]" : value <= 44 ? "bg-[color:var(--danger)]" : "bg-[color:var(--brand)]";
-
-  return (
-    <div className="relative mt-0.5 h-[3px] w-full overflow-hidden rounded-full bg-[color:var(--surface-subtle)]">
-      <div className={cn("absolute inset-y-0 left-0 rounded-full", tone)} style={{ width: `${width}%` }} />
-    </div>
-  );
+function getDirectionLabel(direction: BandarSponsorshipDirection) {
+  if (direction === "ACCUM") return "Akumulasi";
+  if (direction === "DIST") return "Distribusi";
+  return "Netral";
 }
 
-function TrapBar({ value }: { value: number }) {
-  const width = Math.max((value / 100) * 100, 2);
-  const tone = value >= 55 ? "bg-[color:var(--danger)]" : value >= 35 ? "bg-[color:var(--warning)]" : "bg-[color:var(--success)]";
+function getPriorityLabel(row: BandarSponsorshipRow) {
+  if (row.rankScore >= 80 && row.trapRiskScore <= 20) return "High Conv.";
+  if (row.sponsorDirection === "DIST" && row.rankScore >= 72) return "Dist. Alert";
+  if (row.trapRiskScore >= 35) return "Trap Watch";
+  if (row.rankScore >= 65) return "Developing";
+  return "Early";
+}
 
+function getPriorityClasses(row: BandarSponsorshipRow) {
+  if (row.rankScore >= 80 && row.trapRiskScore <= 20) {
+    return "bg-[color:var(--success-soft)] text-[color:var(--success)]";
+  }
+  if (row.sponsorDirection === "DIST" && row.rankScore >= 72) {
+    return "bg-[color:var(--danger-soft)] text-[color:var(--danger)]";
+  }
+  if (row.trapRiskScore >= 35) {
+    return "bg-[color:var(--warning-soft)] text-[color:var(--warning)]";
+  }
+  return "bg-[color:var(--brand-soft)] text-[color:var(--brand-strong)]";
+}
+
+function getPrimaryNarrative(row: BandarSponsorshipRow) {
+  if (row.warnings.length > 0) return `Watch: ${row.warnings[0]}`;
+  if (row.reasons.length > 0) return row.reasons[0];
+  return row.sponsorDirection === "DIST"
+    ? "Bandar side cenderung distribusi."
+    : row.sponsorDirection === "ACCUM"
+      ? "Bandar side masih akumulasi."
+      : "Belum ada narasi sponsorship dominan.";
+}
+
+function getShareSplitLabel(row: BandarSponsorshipRow) {
+  if (row.shareSplitSource === "reported") return "data asli";
+  if (row.shareSplitSource === "normalized") return "estimasi";
+  return "belum ada";
+}
+
+function getRiskTone(value: number) {
+  if (value >= 55) return "text-[color:var(--danger)]";
+  if (value >= 35) return "text-[color:var(--warning)]";
+  return "text-[color:var(--success)]";
+}
+
+function getFlowSummary(row: BandarSponsorshipRow) {
+  if (row.bigplayerSharePct >= 60) {
+    return `BP dominan ${row.bigplayerSharePct.toFixed(0)}%`;
+  }
+
+  if (row.retailSharePct >= 60) {
+    return `Crowd dominan ${row.retailSharePct.toFixed(0)}%`;
+  }
+
+  return `BP ${row.bigplayerSharePct.toFixed(0)}% vs crowd ${row.retailSharePct.toFixed(0)}%`;
+}
+
+function getPriceSummary(row: BandarSponsorshipRow) {
+  return `Hari ini ${formatSignedPercentage(row.dayChangePercentage, 2)} • Window ${formatSignedPercentage(row.windowChangePercentage, 1)}`;
+}
+
+function getTrapSummary(row: BandarSponsorshipRow) {
+  const trapLabel = row.trapRiskScore >= 55
+    ? "Trap tinggi"
+    : row.trapRiskScore >= 35
+      ? "Trap watch"
+      : "Trap rendah";
+
+  const concentrationLabel = row.sponsorConcentrationPct >= 45
+    ? "sponsor sempit"
+    : row.sponsorConcentrationPct >= 25
+      ? "cukup terkonsentrasi"
+      : "sponsor merata";
+
+  return `${trapLabel} • ${concentrationLabel}`;
+}
+
+function getBrokerLine(prefix: string, codes: string[]) {
+  if (codes.length === 0) return `${prefix} —`;
+  return `${prefix} ${codes.slice(0, 3).join(" • ")}`;
+}
+
+function TableHeading({
+  title,
+  helper,
+  align = "left",
+  className,
+}: {
+  title: string;
+  helper: string;
+  align?: "left" | "right" | "center";
+  className?: string;
+}) {
   return (
-    <div className="relative mt-0.5 h-[3px] w-full overflow-hidden rounded-full bg-[color:var(--surface-subtle)]">
-      <div className={cn("absolute inset-y-0 left-0 rounded-full", tone)} style={{ width: `${width}%` }} />
-    </div>
+    <th
+      className={cn(
+        "border-b border-[color:var(--border)] bg-[color:var(--surface)] px-3 py-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]",
+        align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left",
+        className,
+      )}
+    >
+      <div className="space-y-0.5">
+        <p>{title}</p>
+        <p className="text-[9px] font-medium normal-case tracking-normal text-[color:var(--muted-foreground)]/80">
+          {helper}
+        </p>
+      </div>
+    </th>
   );
 }
 
@@ -82,35 +179,60 @@ export function BandarSponsorshipTable({
   onRowSelect,
 }: BandarSponsorshipTableProps) {
   return (
-    <Panel className="overflow-hidden">
-      <div className="overflow-auto xl:max-h-[calc(100vh-10rem)]">
-        <table className="min-w-full border-collapse text-sm">
+    <Panel className="overflow-hidden border-[color:var(--border)] bg-[linear-gradient(180deg,rgba(48,120,255,0.06),transparent_140px),var(--surface)]">
+      <div className="border-b border-[color:var(--border)] px-4 py-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-1">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
+              Scanner Board
+            </p>
+            <h3 className="font-display text-lg font-semibold tracking-tight text-[color:var(--foreground)]">
+              Ranked by conviction, flow clarity, and sponsor breadth
+            </h3>
+            <p className="max-w-3xl text-sm text-[color:var(--muted-foreground)]">
+              Setiap kolom diringkas jadi dua baris supaya baca ranking lebih cepat. Klik satu row untuk buka detail lengkap di panel fokus.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <span className="inline-flex rounded-full border border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-3 py-1 text-[11px] font-medium text-[color:var(--foreground)]">
+              Rank tinggi = sponsorship lebih rapi
+            </span>
+            <span className="inline-flex rounded-full border border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-3 py-1 text-[11px] font-medium text-[color:var(--foreground)]">
+              Trap rendah = follow-through lebih sehat
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="overflow-x-auto xl:max-h-[calc(100vh-14rem)]">
+        <table className="w-full min-w-[1320px] table-fixed border-collapse text-sm">
+          <colgroup>
+            <col style={{ width: "44px" }} />
+            <col style={{ width: "18%" }} />
+            <col style={{ width: "18%" }} />
+            <col style={{ width: "14%" }} />
+            <col style={{ width: "11%" }} />
+            <col style={{ width: "15%" }} />
+            <col style={{ width: "13%" }} />
+            <col style={{ width: "11%" }} />
+          </colgroup>
           <thead className="sticky top-0 z-20 bg-[color:var(--surface)]">
             <tr>
-              <th className="sticky left-0 z-30 w-[44px] min-w-[44px] border-b border-[color:var(--border)] bg-[color:var(--surface)] px-2 py-2.5 text-center text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
+              <th className="sticky left-0 z-30 w-[44px] min-w-[44px] border-b border-[color:var(--border)] bg-[color:var(--surface)] px-2 py-3 text-center text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
                 #
               </th>
-              <th className="sticky left-[44px] z-30 min-w-[190px] border-b border-[color:var(--border)] bg-[color:var(--surface)] px-3 py-2.5 text-left text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-                Emitent
-              </th>
-              <th className="min-w-[72px] border-b border-[color:var(--border)] px-3 py-2.5 text-right text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-                Rank
-              </th>
-              <th className="min-w-[130px] border-b border-[color:var(--border)] px-3 py-2.5 text-left text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-                Direction &amp; Flow
-              </th>
-              <th className="min-w-[96px] border-b border-[color:var(--border)] px-3 py-2.5 text-right text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-                Price
-              </th>
-              <th className="min-w-[110px] border-b border-[color:var(--border)] px-3 py-2.5 text-right text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-                Scores
-              </th>
-              <th className="min-w-[64px] border-b border-[color:var(--border)] px-3 py-2.5 text-right text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-                Trap
-              </th>
-              <th className="min-w-[130px] border-b border-[color:var(--border)] px-3 py-2.5 text-left text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-                Sponsors
-              </th>
+              <TableHeading
+                title="Emitent"
+                helper="symbol dan nama"
+                className="sticky left-[44px] z-30 bg-[color:var(--surface)]"
+              />
+              <TableHeading title="Read" helper="arah dan narasi utama" />
+              <TableHeading title="Flow" helper="net BP dan dominasi flow" />
+              <TableHeading title="Price" helper="harga dan momentum" align="right" />
+              <TableHeading title="Quality" helper="rank akhir dan pembentuk" align="right" />
+              <TableHeading title="Risk" helper="trap risk dan breadth" align="right" />
+              <TableHeading title="Broker Map" helper="lead sponsor vs counter" />
             </tr>
           </thead>
           <tbody>
@@ -126,131 +248,130 @@ export function BandarSponsorshipTable({
             ) : (
               rows.map((row, index) => {
                 const isSelected = selectedSymbol === row.stockSymbol;
+                const baseRowTone = index % 2 === 0 ? "bg-[color:var(--surface)]" : "bg-[color:var(--surface-subtle)]/35";
+                const stickyCellTone = isSelected ? "bg-[color:var(--brand-soft)]/45" : baseRowTone;
 
                 return (
                   <tr
                     key={row.stockSymbol}
+                    role="button"
+                    tabIndex={0}
                     className={cn(
-                      "cursor-pointer border-b border-[color:var(--border)]/60 transition-colors hover:bg-[color:var(--surface-subtle)]",
-                      isSelected && "bg-[color:var(--brand-soft)]/40",
+                      "cursor-pointer border-b border-[color:var(--border)]/60 align-top transition-colors",
+                      isSelected
+                        ? "bg-[color:var(--brand-soft)]/35"
+                        : cn(baseRowTone, "hover:bg-[color:var(--surface-subtle)]/75"),
                     )}
                     onClick={() => onRowSelect(row.stockSymbol)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        onRowSelect(row.stockSymbol);
+                      }
+                    }}
                   >
-                    <td className="sticky left-0 z-10 border-r border-[color:var(--border)]/40 bg-[color:var(--surface)] px-2 py-2 text-center align-middle">
-                      <span className="text-[11px] font-semibold tabular-nums text-[color:var(--muted-foreground)]">
+                    <td className={cn("sticky left-0 z-10 border-r border-[color:var(--border)]/50 px-2 py-3.5 text-center align-top", stickyCellTone)}>
+                      <span className={cn(
+                        "inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums",
+                        index < 3
+                          ? "bg-[color:var(--brand-soft)] text-[color:var(--brand-strong)]"
+                          : "bg-[color:var(--surface-subtle)] text-[color:var(--muted-foreground)]",
+                      )}>
                         {index + 1}
                       </span>
                     </td>
 
-                    <td className="sticky left-[44px] z-10 border-r border-[color:var(--border)]/60 bg-[color:var(--surface)] px-3 py-2 align-middle">
+                    <td className={cn("sticky left-[44px] z-10 border-r border-[color:var(--border)]/50 px-3 py-3.5 align-top", stickyCellTone)}>
                       <Link
                         href={getStockAnalysisRoute(row.stockSymbol)}
-                        className="flex items-center gap-2.5 transition hover:opacity-80"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-start gap-2.5 transition hover:opacity-80"
                         onClick={(event) => event.stopPropagation()}
                       >
                         <StockIcon symbol={row.stockSymbol} iconUrl={row.stockIconUrl} />
-                        <div className="min-w-0">
+                        <div className="min-w-0 space-y-1">
                           <p className="font-mono text-[13px] font-semibold leading-tight text-[color:var(--foreground)]">
                             {row.stockSymbol}
                           </p>
-                          <p className="max-w-[130px] truncate text-[11px] leading-4 text-[color:var(--muted-foreground)]">
-                            {row.stockName ?? "N/A"}
+                          <p className="truncate text-[11px] leading-tight text-[color:var(--muted-foreground)]">
+                            {row.stockName ?? "Nama emiten belum tersedia"}
                           </p>
                         </div>
                       </Link>
                     </td>
 
-                    <td className="px-3 py-2 text-right align-middle">
-                      <div className="w-14">
-                        <p className={cn("text-base font-bold tabular-nums leading-tight", getScoreTone(row.rankScore))}>
-                          {row.rankScore}
+                    <td className="px-3 py-3.5 align-top">
+                      <div className="space-y-1.5">
+                        <p className="flex items-center gap-1.5 overflow-hidden text-[11px] font-medium leading-tight text-[color:var(--foreground)]">
+                          <span className={cn("inline-flex shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em]", getDirectionClasses(row.sponsorDirection))}>
+                            {getDirectionLabel(row.sponsorDirection)}
+                          </span>
+                          <span className={cn("inline-flex shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em]", getPriorityClasses(row))}>
+                            {getPriorityLabel(row)}
+                          </span>
                         </p>
-                        <ScoreBar value={row.rankScore} />
+                        <p className="truncate text-[11px] leading-tight text-[color:var(--muted-foreground)]">
+                          {getPrimaryNarrative(row)}
+                        </p>
                       </div>
                     </td>
 
-                    <td className="px-3 py-2 align-middle">
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-1.5">
-                          <span className={cn("inline-flex rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em] leading-tight", getDirectionClasses(row.sponsorDirection))}>
-                            {row.sponsorDirection}
-                          </span>
-                          <span className="text-[9px] tabular-nums text-[color:var(--muted-foreground)]">
-                            B{row.bigplayerSharePct.toFixed(0)}/C{row.retailSharePct.toFixed(0)}
-                          </span>
-                        </div>
+                    <td className="px-3 py-3.5 align-top">
+                      <div className="space-y-1.5 text-right">
                         <p className={cn("text-[13px] font-semibold leading-tight", getValueTone(row.bigplayerNetValue))}>
-                          {formatCompactValue(row.bigplayerNetValue)}
+                          BP net {formatCompactValue(row.bigplayerNetValue)}
                         </p>
-                        <p className={cn("text-[11px] leading-tight", getValueTone(row.retailNetValue))}>
-                          Crowd {formatCompactValue(row.retailNetValue)}
+                        <p className="text-[11px] leading-tight text-[color:var(--muted-foreground)]">
+                          {getFlowSummary(row)} • {getShareSplitLabel(row)}
                         </p>
                       </div>
                     </td>
 
-                    <td className="px-3 py-2 text-right align-middle">
-                      <p className="text-[13px] font-semibold leading-tight text-[color:var(--foreground)]">
-                        {row.lastPrice ? formatFullValue(Math.round(row.lastPrice)) : "-"}
-                      </p>
-                      <p className={cn("text-[11px] leading-tight", getPercentageTone(row.dayChangePercentage))}>
-                        {formatSignedPercentage(row.dayChangePercentage, 2)}
-                      </p>
-                      <p className={cn("text-[10px] leading-tight", getPercentageTone(row.windowChangePercentage))}>
-                        Win {formatSignedPercentage(row.windowChangePercentage, 1)}
-                      </p>
-                    </td>
-
-                    <td className="px-3 py-2 text-right align-middle">
-                      <div className="grid grid-cols-3 gap-1 text-center">
-                        <div>
-                          <p className={cn("text-[11px] font-bold tabular-nums leading-tight", getScoreTone(row.intentScore))}>
-                            {row.intentScore}
-                          </p>
-                          <p className="text-[8px] uppercase tracking-wide text-[color:var(--muted-foreground)]">Int</p>
-                        </div>
-                        <div>
-                          <p className={cn("text-[11px] font-bold tabular-nums leading-tight", getScoreTone(row.persistenceScore))}>
-                            {row.persistenceScore}
-                          </p>
-                          <p className="text-[8px] uppercase tracking-wide text-[color:var(--muted-foreground)]">Per</p>
-                        </div>
-                        <div>
-                          <p className={cn("text-[11px] font-bold tabular-nums leading-tight", getScoreTone(row.breadthScore))}>
-                            {row.breadthScore}
-                          </p>
-                          <p className="text-[8px] uppercase tracking-wide text-[color:var(--muted-foreground)]">Brd</p>
-                        </div>
-                      </div>
-                    </td>
-
-                    <td className="px-3 py-2 text-right align-middle">
-                      <div className="w-12">
-                        <p className={cn("text-[13px] font-bold tabular-nums leading-tight", row.trapRiskScore >= 55 ? "text-[color:var(--danger)]" : row.trapRiskScore >= 35 ? "text-[color:var(--warning)]" : "text-[color:var(--success)]")}>
-                          {row.trapRiskScore}
+                    <td className="px-3 py-3.5 align-top">
+                      <div className="space-y-1.5 text-right">
+                        <p className="text-[13px] font-semibold leading-tight text-[color:var(--foreground)]">
+                          {row.lastPrice ? formatFullValue(Math.round(row.lastPrice)) : "-"}
                         </p>
-                        <TrapBar value={row.trapRiskScore} />
+                        <p className={cn("text-[11px] leading-tight", getPercentageTone(row.windowChangePercentage))}>
+                          {getPriceSummary(row)}
+                        </p>
                       </div>
                     </td>
 
-                    <td className="px-3 py-2 align-middle">
-                      <div className="flex flex-wrap gap-1">
-                        {row.topSponsorBrokers.length > 0 ? (
-                          row.topSponsorBrokers.slice(0, 3).map((brokerCode) => (
-                            <span
-                              key={`${row.stockSymbol}-${brokerCode}`}
-                              className="inline-flex rounded-full bg-[color:var(--brand-soft)] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-[color:var(--brand-strong)]"
-                            >
-                              {brokerCode}
-                            </span>
-                          ))
-                        ) : (
-                          <span className="text-[11px] text-[color:var(--muted-foreground)]">—</span>
-                        )}
-                        {row.topSponsorBrokers.length > 3 ? (
-                          <span className="text-[9px] text-[color:var(--muted-foreground)]">
-                            +{row.topSponsorBrokers.length - 3}
+                    <td className="px-3 py-3.5 align-top">
+                      <div className="space-y-1.5 text-right">
+                        <p className={cn("text-[13px] font-semibold leading-tight", getScoreTone(row.rankScore))}>
+                          Rank {row.rankScore}{" "}
+                          <span className="text-[11px] font-medium text-[color:var(--muted-foreground)]">
+                            / dasar {row.sponsorScore}
                           </span>
-                        ) : null}
+                        </p>
+                        <p className="text-[11px] leading-tight text-[color:var(--muted-foreground)]">
+                          Intent {row.intentScore} • Persist {row.persistenceScore} • Spread {row.breadthScore}
+                        </p>
+                      </div>
+                    </td>
+
+                    <td className="px-3 py-3.5 align-top">
+                      <div className="space-y-1.5 text-right">
+                        <p className={cn("text-[13px] font-semibold leading-tight", getRiskTone(row.trapRiskScore))}>
+                          {getTrapSummary(row)}
+                        </p>
+                        <p className="text-[11px] leading-tight text-[color:var(--muted-foreground)]">
+                          Trap {row.trapRiskScore} • {row.sponsorBrokerCount} sponsor • {row.recurringSponsorCount} recurring
+                        </p>
+                      </div>
+                    </td>
+
+                    <td className="px-3 py-3.5 align-top">
+                      <div className="space-y-1.5">
+                        <p className="truncate text-[11px] font-medium leading-tight text-[color:var(--foreground)]">
+                          {getBrokerLine("Lead", row.topSponsorBrokers)}
+                        </p>
+                        <p className="truncate text-[11px] leading-tight text-[color:var(--muted-foreground)]">
+                          {getBrokerLine("Counter", row.topCounterBrokers)}
+                        </p>
                       </div>
                     </td>
                   </tr>

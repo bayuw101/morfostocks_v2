@@ -194,6 +194,41 @@ export const StockbitProto = {
     return writer.getResult();
   },
 
+  encodeOrderbook(userId: string, symbols: string[], sessionKey: string, token: string) {
+    const writer = new BinaryWriter();
+    writer.writeString(1, userId);
+
+    const nestedWriter = new BinaryWriter();
+    const symbolList = Array.from(
+      new Set(
+        symbols
+          .map((symbol) => symbol.trim().toUpperCase())
+          .filter(Boolean),
+      ),
+    );
+
+    for (const symbol of symbolList) {
+      nestedWriter.writeString(2, symbol);
+    }
+
+    for (const symbol of symbolList) {
+      nestedWriter.writeString(6, symbol);
+    }
+
+    for (const symbol of symbolList) {
+      nestedWriter.writeString(7, symbol);
+    }
+
+    for (const symbol of symbolList) {
+      nestedWriter.writeString(9, symbol);
+    }
+
+    writer.writeBytes(2, nestedWriter.getResult());
+    writer.writeString(3, sessionKey);
+    writer.writeString(5, token);
+    return writer.getResult();
+  },
+
   decodeMarketData(buffer: Uint8Array): Array<{ symbol?: string; data?: string }> {
     const rows: DecodedRow[] = [];
     const reader = new BinaryReader(buffer);

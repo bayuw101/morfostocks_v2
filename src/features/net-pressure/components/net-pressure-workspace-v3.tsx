@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, memo, useCallback } from "react";
+import { useState, useMemo, memo, useCallback, useEffect } from "react";
 import {
   Activity,
   Clock3,
@@ -170,13 +170,13 @@ const RankingTableRow = memo(function RankingTableRow({
   return (
     <div
       className={cn(
-        "flex items-center h-[30px] px-4 text-[11px] border-b border-[color:var(--border)]/40 transition-colors hover:bg-[color:var(--surface-subtle)]",
+        "flex items-center h-[28px] px-2 gap-1.5 text-[10px] border-b border-[color:var(--border)]/40 transition-colors hover:bg-[color:var(--surface-subtle)] min-w-0",
         highlightClass
       )}
     >
       {/* SYM */}
-      <div className={cn("w-[100px] shrink-0 flex items-center gap-1.5 h-full -ml-4 pl-4 pr-2 overflow-hidden", symbolColors?.[row.symbol])}>
-        <span className={cn("text-[10px] font-semibold leading-none shrink-0", badge.className)}>L{badge.digit}</span>
+      <div className={cn("w-[60px] lg:w-[72px] shrink-0 flex items-center gap-1 h-full pl-1 overflow-hidden", symbolColors?.[row.symbol])}>
+        <span className={cn("text-[9px] font-semibold leading-none shrink-0", badge.className)}>L{badge.digit}</span>
         <a
           href={`https://stockbit.com/symbol/${row.symbol}`}
           target="_blank"
@@ -188,42 +188,44 @@ const RankingTableRow = memo(function RankingTableRow({
       </div>
 
       {/* CHNG % */}
-      <div className={cn("w-[44px] shrink-0 text-right font-mono text-[10px] font-medium", rawPct && rawPct > 0 ? "text-emerald-400" : rawPct && rawPct < 0 ? "text-red-400" : "text-slate-400")}>
+      <div className={cn("w-[36px] shrink-0 text-right font-mono text-[9px] font-medium", rawPct && rawPct > 0 ? "text-emerald-400" : rawPct && rawPct < 0 ? "text-red-400" : "text-slate-400")}>
         {formatPct(rawPct)}
       </div>
 
       {/* PRICE */}
-      <div className="w-[64px] shrink-0 text-right font-mono whitespace-nowrap overflow-hidden">
-        <span className="font-semibold text-[color:var(--foreground)]">{formatPrice(row.lastPrice)}</span>
+      <div className="w-[42px] shrink-0 text-right font-mono whitespace-nowrap overflow-hidden">
+        <a href={`/app/analysis/orderbook?symbol=${row.symbol}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-[color:var(--foreground)] text-[10px] hover:text-[color:var(--brand)] hover:underline cursor-pointer relative z-10 block">
+          {formatPrice(row.lastPrice)}
+        </a>
       </div>
 
       {/* ACT BUY/SELL at current price */}
-      <div className="w-[48px] shrink-0 text-right font-mono font-semibold whitespace-nowrap text-[10px] text-emerald-500">
+      <div className="w-[36px] shrink-0 text-right font-mono font-semibold whitespace-nowrap text-[9px] text-emerald-500">
         {row.currentPriceBuyLots > 0 ? formatLot(row.currentPriceBuyLots) : "-"}
       </div>
-      <div className="w-[48px] shrink-0 text-right font-mono font-semibold whitespace-nowrap text-[10px] text-red-500">
+      <div className="w-[36px] shrink-0 text-right font-mono font-semibold whitespace-nowrap text-[9px] text-red-500">
         {row.currentPriceSellLots > 0 ? formatLot(row.currentPriceSellLots) : "-"}
       </div>
 
       {/* TOP BUY */}
-      <div className="w-[100px] shrink-0 text-right font-mono whitespace-nowrap overflow-hidden">
+      <div className="w-[56px] shrink-0 text-right font-mono flex items-center justify-end overflow-hidden">
         <span className={cn("font-semibold", isTopBuyWin ? "text-emerald-500" : "text-[color:var(--foreground)]")}>
           {formatPrice(row.topBuyPrice)}
         </span>
-        <span className="text-[10px] text-slate-400 ml-1 font-medium">{formatLot(row.topBuyLots)}</span>
+        <span className="text-[8px] text-slate-400 ml-1 font-medium hidden 2xl:inline">{formatLot(row.topBuyLots)}</span>
       </div>
 
       {/* TOP SELL */}
-      <div className="w-[100px] shrink-0 text-right font-mono whitespace-nowrap overflow-hidden">
+      <div className="w-[56px] shrink-0 text-right font-mono flex items-center justify-end overflow-hidden">
         <span className={cn("font-semibold", isTopSellWin ? "text-red-500" : "text-[color:var(--foreground)]")}>
           {formatPrice(row.topSellPrice)}
         </span>
-        <span className="text-[10px] text-slate-400 ml-1 font-medium">{formatLot(row.topSellLots)}</span>
+        <span className="text-[8px] text-slate-400 ml-1 font-medium hidden 2xl:inline">{formatLot(row.topSellLots)}</span>
       </div>
 
       {/* NETVOL */}
       <div className={cn(
-        "w-[64px] shrink-0 text-right font-mono font-bold whitespace-nowrap",
+        "w-[48px] shrink-0 text-right font-mono font-bold whitespace-nowrap text-[10px]",
         showValue
           ? (row.netValue > 0 ? "text-emerald-500" : row.netValue < 0 ? "text-red-500" : "text-slate-300")
           : (row.netLot > 0 ? "text-emerald-500" : row.netLot < 0 ? "text-red-500" : "text-slate-300")
@@ -232,17 +234,14 @@ const RankingTableRow = memo(function RankingTableRow({
       </div>
 
       {/* Pressure Bar */}
-      <div className="w-[150px] shrink-0 flex items-center px-2 gap-2 overflow-hidden">
-        <span className="font-mono text-[11px] font-bold text-slate-300 dark:text-slate-200 w-9 shrink-0 text-right">
-          {row.buyPressure.toFixed(0)}%
-        </span>
-        <div className="flex h-1.5 flex-1 rounded-full overflow-hidden bg-[color:var(--background)] border border-[color:var(--border)]/70 min-w-[40px]">
-          <div className={cn("transition-all h-full", row.buyPressure >= 50 ? "bg-emerald-500" : "bg-red-500")} style={{ width: `${row.buyPressure}%` }} />
+      <div className="flex-[0.8] min-w-0 flex items-center justify-center px-1 lg:px-2 overflow-hidden">
+        <div className="flex h-1.5 w-full max-w-[50px] rounded-full overflow-hidden bg-[color:var(--background)] border border-[color:var(--border)]/70 relative">
+          <div className={cn("transition-all h-full absolute left-0 top-0", row.buyPressure >= 50 ? "bg-emerald-500" : "bg-red-500")} style={{ width: `${row.buyPressure}%` }} />
         </div>
       </div>
 
       {/* Retail */}
-      <div className="min-w-[200px] flex items-center pl-4 border-l border-[color:var(--border)]/30">
+      <div className="h-full flex-1 min-w-0 flex items-center pl-1.5 border-l border-[color:var(--border)]/30 overflow-hidden">
         <WhaleVsRetailNetBar
           whaleBuyValue={row.whaleBuyValue} whaleSellValue={row.whaleSellValue}
           retailBuyValue={row.retailBuyValue} retailSellValue={row.retailSellValue}
@@ -254,7 +253,7 @@ const RankingTableRow = memo(function RankingTableRow({
       </div>
 
       {/* Big Player */}
-      <div className="w-[200px] shrink-0 flex items-center pl-4 border-l border-[color:var(--border)]/30">
+      <div className="h-full flex-1 min-w-0 flex items-center pl-1.5 border-l border-[color:var(--border)]/30 overflow-hidden">
         <WhaleVsRetailNetBar
           whaleBuyValue={row.whaleBuyValue} whaleSellValue={row.whaleSellValue}
           retailBuyValue={row.retailBuyValue} retailSellValue={row.retailSellValue}
@@ -266,29 +265,23 @@ const RankingTableRow = memo(function RankingTableRow({
       </div>
 
       {/* Mark */}
-      <div className="w-[84px] shrink-0 flex items-center justify-start pl-2 gap-2 border-l border-[color:var(--border)]/30">
+      <div className="w-[50px] shrink-0 flex items-center justify-start pl-1 border-l border-[color:var(--border)]/30 overflow-hidden gap-1">
         <button
           onClick={() => onToggleMark?.(row.symbol, row.lastPrice)}
           className={cn(
-            "p-1.5 rounded-full transition-all hover:bg-black/5 dark:hover:bg-white/10",
+            "p-1 rounded transition-all hover:bg-black/5 dark:hover:bg-white/10 shrink-0",
             highlightClass ? "text-amber-500 opacity-100" : "text-slate-400 opacity-20 hover:opacity-100"
           )}
         >
           <Star className={cn("h-3.5 w-3.5", highlightClass && "fill-current")} />
         </button>
         {markedInfo && (
-          <div className="flex flex-row items-center justify-center leading-none gap-1 pt-1">
-            <span className="text-[12px] font-mono font-bold text-slate-800 dark:text-slate-100">
-              {formatPrice(markedInfo.price)}
-            </span>
+          <div className="flex flex-col items-start leading-none justify-center overflow-hidden">
             {(() => {
               const diff = ((row.lastPrice - markedInfo.price) / markedInfo.price) * 100;
               return (
-                <div className={cn(
-                  "rounded text-[12px] font-mono font-black",
-                  diff > 0 ? "text-emerald-500" : diff < 0 ? "text-red-500" : "text-slate-400"
-                )}>
-                  {diff > 0 ? "+" : ""}{diff.toFixed(2)}%
+                <div className={cn("text-[8px] font-mono font-black truncate", diff > 0 ? "text-emerald-500" : diff < 0 ? "text-red-500" : "text-slate-400")} title={`${diff.toFixed(2)}%`}>
+                  {diff > 0 ? "+" : ""}{diff.toFixed(1)}%
                 </div>
               );
             })()}
@@ -299,7 +292,113 @@ const RankingTableRow = memo(function RankingTableRow({
   );
 });
 
-// ── Main Workspace V3 ────────────────────────────────────────
+// ── RankingTablePanel ────────────────────────────────────────
+const RankingTablePanel = memo(function RankingTablePanel({
+  title,
+  icon,
+  stats,
+  showValue,
+  summary,
+  aggregate,
+  symbolColors,
+  linerMap,
+  previousCloseMap,
+  markedSymbols,
+  onToggleMark,
+}: {
+  title: string;
+  icon: React.ReactNode;
+  stats: RankingStats[];
+  showValue: boolean;
+  summary: { count: number; isPositive: boolean };
+  aggregate: { totalBuy: number; totalSell: number; net: number; buyPct: number };
+  symbolColors?: Record<string, string>;
+  linerMap: Record<string, LinerKey>;
+  previousCloseMap: Record<string, number>;
+  markedSymbols: Record<string, { color: string; price: number }>;
+  onToggleMark: (symbol: string, price: number) => void;
+}) {
+  return (
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[color:var(--surface)] relative group">
+      {/* ── Panel Header ─────────────────────────────── */}
+      <div className="flex shrink-0 items-center justify-between border-b border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-4 py-2">
+        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[color:var(--foreground)]">
+          {icon}
+          <span>{title}</span>
+          {summary.count > 0 && (
+            <span
+              className={cn(
+                "ml-0.5 flex h-4 min-w-[28px] items-center justify-center rounded-full px-1.5 text-[9px] font-bold",
+                summary.isPositive
+                  ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                  : "bg-red-500/15 text-red-600 dark:text-red-400"
+              )}
+            >
+              {summary.isPositive ? "+" : "-"}{summary.count}
+            </span>
+          )}
+        </div>
+        <div className="ml-auto flex items-center gap-3 text-[10px] font-mono">
+          <span className="text-emerald-500 font-semibold">
+            B: {showValue ? formatValue(aggregate.totalBuy) : formatLot(aggregate.totalBuy)}
+          </span>
+          <span className="text-red-500 font-semibold">
+            S: {showValue ? formatValue(aggregate.totalSell) : formatLot(aggregate.totalSell)}
+          </span>
+          <span className={cn("font-bold", aggregate.net > 0 ? "text-emerald-500" : aggregate.net < 0 ? "text-red-500" : "text-slate-400")}>
+            N: {showValue ? formatValue(aggregate.net) : formatLot(aggregate.net)}
+          </span>
+        </div>
+      </div>
+
+      {/* ── Aggregate Pressure Bar ──────────────────── */}
+      <div className="flex shrink-0 flex-col bg-[color:var(--background)] h-1.5 justify-center border-b border-[color:var(--border)] overflow-hidden">
+        <div className="flex h-1.5 w-full shrink-0 overflow-hidden bg-[color:var(--border)]">
+          <div className="bg-emerald-500 transition-all font-mono" style={{ width: `${aggregate.buyPct}%` }} />
+        </div>
+      </div>
+
+      {/* ── Column Headers ───────────────────────────── */}
+      <div className="flex shrink-0 items-center border-b border-[color:var(--border)] bg-[color:var(--background)] px-2 gap-1.5 h-6 text-[9px] font-bold uppercase tracking-wider text-[color:var(--muted-foreground)] overflow-hidden">
+        <div className="w-[60px] lg:w-[72px] shrink-0 pl-1">SYM</div>
+        <div className="w-[36px] shrink-0 text-right">%</div>
+        <div className="w-[42px] shrink-0 text-right">PRC</div>
+        <div className="w-[36px] shrink-0 text-right text-emerald-500" title="Buy Action">B</div>
+        <div className="w-[36px] shrink-0 text-right text-red-500" title="Sell Action">S</div>
+        <div className="w-[56px] shrink-0 text-right text-emerald-500">TB</div>
+        <div className="w-[56px] shrink-0 text-right text-red-500">TS</div>
+        <div className="w-[48px] shrink-0 text-right">{showValue ? "VAL" : "VOL"}</div>
+        <div className="flex-[0.8] min-w-0 text-center px-1">PRS</div>
+        <div className="flex-1 min-w-0 text-center border-l border-[color:var(--border)]/30">RET</div>
+        <div className="flex-1 min-w-0 text-center border-l border-[color:var(--border)]/30">WH</div>
+        <div className="w-[50px] shrink-0 text-center px-1 border-l border-[color:var(--border)]/30"></div>
+      </div>
+
+      {/* ── Rows ──────────────────────────────────────── */}
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+        <div className="flex flex-col w-full">
+          {stats.map((row) => (
+            <RankingTableRow
+              key={row.symbol}
+              row={row}
+              showValue={showValue}
+              symbolColors={symbolColors}
+              linerMap={linerMap}
+              previousCloseMap={previousCloseMap}
+              markedInfo={markedSymbols[row.symbol]}
+              onToggleMark={onToggleMark}
+            />
+          ))}
+          {stats.length === 0 && (
+            <div className="p-8 text-center text-xs italic text-[color:var(--muted-foreground)] opacity-50">
+              No data available
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+});
 export function NetPressureWorkspaceV3() {
   const [showValue, setShowValueLocal] = useState(false);
   const [activeWindow, setActiveWindow] = useState<WindowKey>("1m");
@@ -307,6 +406,15 @@ export function NetPressureWorkspaceV3() {
   const [showRunningTrades, setShowRunningTrades] = useState(false);
   const [filter, setFilter] = useState("");
   const [markedSymbols, setMarkedSymbols] = useState<Record<string, { color: string; price: number }>>({});
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem("morfostocks_starred_symbols");
+      if (stored) {
+        setMarkedSymbols(JSON.parse(stored));
+      }
+    } catch (e) { }
+  }, []);
 
   const toggleMark = useCallback((symbol: string, price: number) => {
     setMarkedSymbols((prev) => {
@@ -319,6 +427,9 @@ export function NetPressureWorkspaceV3() {
           price,
         };
       }
+      try {
+        localStorage.setItem("morfostocks_starred_symbols", JSON.stringify(next));
+      } catch (e) { }
       return next;
     });
   }, []);
@@ -335,16 +446,6 @@ export function NetPressureWorkspaceV3() {
     setShowValueLocal(v);
     setShowValue(v);
   }, [setShowValue]);
-
-  // ── Active window stats (only render ONE table at a time) ──
-  const activeStats = useMemo((): RankingStats[] => {
-    switch (activeWindow) {
-      case "1m": return stats1m;
-      case "5m": return stats5m;
-      case "15m": return stats15m;
-      case "session": return statsSession;
-    }
-  }, [activeWindow, stats1m, stats5m, stats15m, statsSession]);
 
   // ── Tab badges: cheap aggregate per window ──
   const windowSummaries = useMemo(() => {
@@ -371,11 +472,11 @@ export function NetPressureWorkspaceV3() {
     };
   }, [stats1m, stats5m, stats15m, statsSession, showValue]);
 
-  // ── Active window aggregate bar ──
-  const activeAggregate = useMemo(() => {
+  // ── Aggregates per window ──
+  const getAggregate = (stats: RankingStats[]) => {
     let totalBuy = 0;
     let totalSell = 0;
-    for (const r of activeStats) {
+    for (const r of stats) {
       totalBuy += showValue ? r.buyValue : r.buyLot;
       totalSell += showValue ? r.sellValue : r.sellLot;
     }
@@ -386,7 +487,14 @@ export function NetPressureWorkspaceV3() {
       totalSell,
       net: totalBuy - totalSell,
     };
-  }, [activeStats, showValue]);
+  };
+
+  const aggregates = useMemo(() => ({
+    "1m": getAggregate(stats1m),
+    "5m": getAggregate(stats5m),
+    "15m": getAggregate(stats15m),
+    session: getAggregate(statsSession),
+  }), [stats1m, stats5m, stats15m, statsSession, showValue]);
 
   // ── Filtered trade stream ──
   const { buys, sells } = useMemo(() => {
@@ -564,103 +672,60 @@ export function NetPressureWorkspaceV3() {
       {/* ── Board Area ──────────────────────────────────────── */}
       <div className="flex-1 min-h-0 overflow-hidden p-3 bg-[color:var(--background-elevated)]">
         <div className="flex h-full gap-3 min-h-0">
-          {/* Main content */}
-          <div className="flex-1 min-w-0 h-full min-h-0 flex flex-col overflow-hidden rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] shadow-[0_8px_24px_rgba(2,6,23,0.12)]">
-            {/* ── Window Tabs ─────────────────────────────── */}
-            <div className="flex shrink-0 items-center border-b border-[color:var(--border)] bg-[color:var(--surface-subtle)]">
-              {WINDOW_KEYS.map((key) => {
-                const config = WINDOW_CONFIG[key];
-                const summary = windowSummaries[key];
-                const isActive = activeWindow === key;
-                const Icon = key === "session" ? Activity : Clock3;
-
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setActiveWindow(key)}
-                    className={cn(
-                      "flex items-center gap-1.5 px-4 py-2 text-[11px] font-bold uppercase tracking-wide transition-colors border-b-2",
-                      isActive
-                        ? "border-[color:var(--brand)] text-[color:var(--foreground)] bg-[color:var(--surface)]"
-                        : "border-transparent text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)] hover:bg-[color:var(--surface)]"
-                    )}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    <span>{config.shortLabel}</span>
-                    {summary.count > 0 && (
-                      <span
-                        className={cn(
-                          "ml-0.5 flex h-4 min-w-[28px] items-center justify-center rounded-full px-1.5 text-[9px] font-bold",
-                          summary.isPositive
-                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                            : "bg-red-500/15 text-red-600 dark:text-red-400"
-                        )}
-                      >
-                        {summary.isPositive ? "+" : "-"}{summary.count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-
-              {/* Aggregate stats on the right */}
-              <div className="ml-auto flex items-center gap-3 pr-4 text-[10px] font-mono">
-                <span className="text-emerald-500 font-semibold">
-                  B: {showValue ? formatValue(activeAggregate.totalBuy) : formatLot(activeAggregate.totalBuy)}
-                </span>
-                <span className="text-red-500 font-semibold">
-                  S: {showValue ? formatValue(activeAggregate.totalSell) : formatLot(activeAggregate.totalSell)}
-                </span>
-                <span className={cn("font-bold", activeAggregate.net > 0 ? "text-emerald-500" : activeAggregate.net < 0 ? "text-red-500" : "text-slate-400")}>
-                  N: {showValue ? formatValue(activeAggregate.net) : formatLot(activeAggregate.net)}
-                </span>
-              </div>
-            </div>
-
-            {/* ── Aggregate Pressure Bar ──────────────────── */}
-            <div className="flex shrink-0 flex-col bg-[color:var(--background)] h-1.5 justify-center border-b border-[color:var(--border)] overflow-hidden">
-              <div className="flex h-1.5 w-full shrink-0 overflow-hidden bg-[color:var(--border)]">
-                <div className="bg-emerald-500 transition-all" style={{ width: `${activeAggregate.buyPct}%` }} />
-              </div>
-            </div>
-
-            {/* ── Column Headers ───────────────────────────── */}
-            <div className="flex shrink-0 items-center border-b border-[color:var(--border)] bg-[color:var(--background)] px-0 h-7 text-[10px] font-bold uppercase tracking-wider text-[color:var(--muted-foreground)]">
-              <div className="w-[100px] shrink-0 pl-4">SYM</div>
-              <div className="w-[44px] shrink-0 text-right">CHNG %</div>
-              <div className="w-[64px] shrink-0 text-right">PRICE</div>
-              <div className="w-[48px] shrink-0 text-right text-emerald-500">BUY</div>
-              <div className="w-[48px] shrink-0 text-right text-red-500">SELL</div>
-              <div className="w-[100px] shrink-0 text-right text-emerald-500">TOP BUY</div>
-              <div className="w-[100px] shrink-0 text-right text-red-500">TOP SELL</div>
-              <div className="w-[64px] shrink-0 text-right">{showValue ? "NETVAL" : "NETVOL"}</div>
-              <div className="w-[150px] shrink-0 text-center">PRESS</div>
-              <div className="w-[200px] shrink-0 text-center">Retail</div>
-              <div className="w-[200px] shrink-0 text-center">Big Player</div>
-              <div className="w-[84px] shrink-0 text-left px-4">Mark</div>
-            </div>
-
-            {/* ── Rows (SINGLE TABLE — the key optimization) ── */}
-            <div className="flex-1 min-h-0 overflow-y-auto">
-              {activeStats.map((row) => (
-                <RankingTableRow
-                  key={row.symbol}
-                  row={row}
-                  showValue={showValue}
-                  symbolColors={symbolColors}
-                  linerMap={linerMap}
-                  previousCloseMap={previousCloseMap}
-                  markedInfo={markedSymbols[row.symbol]}
-                  onToggleMark={toggleMark}
-                />
-              ))}
-              {activeStats.length === 0 && (
-                <div className="p-8 text-center text-xs italic text-[color:var(--muted-foreground)] opacity-50">
-                  Start monitor untuk melihat ranking tekanan beli/jual realtime.
-                </div>
-              )}
-            </div>
+          {/* Main content: 2x2 Unified Grid */}
+          <div className="flex-1 min-w-0 h-full min-h-0 grid grid-cols-2 grid-rows-2 gap-[1px] bg-[color:var(--border)] rounded-2xl border border-[color:var(--border)] shadow-[0_8px_24px_rgba(2,6,23,0.12)] overflow-hidden">
+            <RankingTablePanel
+              title={WINDOW_CONFIG["1m"].shortLabel}
+              icon={<Clock3 className="h-3.5 w-3.5" />}
+              stats={stats1m}
+              showValue={showValue}
+              summary={windowSummaries["1m"]}
+              aggregate={aggregates["1m"]}
+              symbolColors={symbolColors}
+              linerMap={linerMap}
+              previousCloseMap={previousCloseMap}
+              markedSymbols={markedSymbols}
+              onToggleMark={toggleMark}
+            />
+            <RankingTablePanel
+              title={WINDOW_CONFIG["session"].shortLabel}
+              icon={<Activity className="h-3.5 w-3.5" />}
+              stats={statsSession}
+              showValue={showValue}
+              summary={windowSummaries["session"]}
+              aggregate={aggregates["session"]}
+              symbolColors={symbolColors}
+              linerMap={linerMap}
+              previousCloseMap={previousCloseMap}
+              markedSymbols={markedSymbols}
+              onToggleMark={toggleMark}
+            />
+            <RankingTablePanel
+              title={WINDOW_CONFIG["5m"].shortLabel}
+              icon={<Clock3 className="h-3.5 w-3.5" />}
+              stats={stats5m}
+              showValue={showValue}
+              summary={windowSummaries["5m"]}
+              aggregate={aggregates["5m"]}
+              symbolColors={symbolColors}
+              linerMap={linerMap}
+              previousCloseMap={previousCloseMap}
+              markedSymbols={markedSymbols}
+              onToggleMark={toggleMark}
+            />
+            <RankingTablePanel
+              title={WINDOW_CONFIG["15m"].shortLabel}
+              icon={<Clock3 className="h-3.5 w-3.5" />}
+              stats={stats15m}
+              showValue={showValue}
+              summary={windowSummaries["15m"]}
+              aggregate={aggregates["15m"]}
+              symbolColors={symbolColors}
+              linerMap={linerMap}
+              previousCloseMap={previousCloseMap}
+              markedSymbols={markedSymbols}
+              onToggleMark={toggleMark}
+            />
           </div>
 
           {/* Stream Panel */}

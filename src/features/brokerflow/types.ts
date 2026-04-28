@@ -1,6 +1,7 @@
 import type { BrokerFlowInvestorScope } from "@/features/data-platform/repositories";
 
 export type BrokerflowDirection = "BUY" | "SELL" | "NEUTRAL";
+export type BrokerflowFrequencyDirection = "ACCUM" | "DIST" | "NEUTRAL";
 
 export type BrokerflowMatrixCell = {
   netValue: string;
@@ -8,6 +9,8 @@ export type BrokerflowMatrixCell = {
   accumulationOwnershipPercentage: number | null;
   transactionLotSharePercentage: number | null;
   priceChangePercentage: number | null;
+  frequencyDirection: BrokerflowFrequencyDirection | null;
+  frequencyStrength: number | null;
 };
 
 export type BrokerflowMatrixRow = {

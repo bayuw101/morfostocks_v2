@@ -44,8 +44,12 @@ type BrokerHistoryRow = {
   broker_code: string;
   all_daily_net_value: string;
   all_daily_net_lot: string;
+  all_daily_buy_frequency: string;
+  all_daily_sell_frequency: string;
   foreign_daily_net_value: string;
   foreign_daily_net_lot: string;
+  foreign_daily_buy_frequency: string;
+  foreign_daily_sell_frequency: string;
 };
 
 function normalizeSymbol(value: string) {
@@ -78,10 +82,18 @@ function buildBrokerHistory(rows: BrokerHistoryRow[], scope: "all" | "foreign") 
       brokerLots: {},
       totalNetValue: 0,
       totalNetLot: 0,
+      totalBuyFrequency: 0,
+      totalSellFrequency: 0,
     };
 
     const dailyNetValue = Number(scope === "foreign" ? row.foreign_daily_net_value : row.all_daily_net_value);
     const dailyNetLot = Number(scope === "foreign" ? row.foreign_daily_net_lot : row.all_daily_net_lot);
+    const dailyBuyFrequency = Number(
+      scope === "foreign" ? row.foreign_daily_buy_frequency : row.all_daily_buy_frequency,
+    );
+    const dailySellFrequency = Number(
+      scope === "foreign" ? row.foreign_daily_sell_frequency : row.all_daily_sell_frequency,
+    );
 
     if (dailyNetValue !== 0 || dailyNetLot !== 0) {
       day.brokerValues[row.broker_code] = dailyNetValue;
@@ -89,6 +101,9 @@ function buildBrokerHistory(rows: BrokerHistoryRow[], scope: "all" | "foreign") 
       day.totalNetValue += dailyNetValue;
       day.totalNetLot += dailyNetLot;
     }
+
+    day.totalBuyFrequency += dailyBuyFrequency;
+    day.totalSellFrequency += dailySellFrequency;
     byDate.set(row.trade_date, day);
   }
 
@@ -175,8 +190,12 @@ export async function getStockDetailSnapshot(rawSymbol: string): Promise<StockDe
           broker_code,
           toString(sum(toInt64(all_net_value))) AS all_daily_net_value,
           toString(sum(toInt64(all_net_lot))) AS all_daily_net_lot,
+          toString(sum(toInt64(all_buy_freq))) AS all_daily_buy_frequency,
+          toString(sum(toInt64(all_sell_freq))) AS all_daily_sell_frequency,
           toString(sum(toInt64(foreign_net_value))) AS foreign_daily_net_value,
-          toString(sum(toInt64(foreign_net_lot))) AS foreign_daily_net_lot
+          toString(sum(toInt64(foreign_net_lot))) AS foreign_daily_net_lot,
+          toString(sum(toInt64(foreign_buy_freq))) AS foreign_daily_buy_frequency,
+          toString(sum(toInt64(foreign_sell_freq))) AS foreign_daily_sell_frequency
         FROM analytics.broker_flow_daily
         WHERE stock_symbol = ${quoteClickHouseString(symbol)}
         GROUP BY trade_date, broker_code

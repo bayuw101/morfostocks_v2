@@ -12,6 +12,7 @@ import {
   getPercentageTone,
   getValueTone,
 } from "@/features/brokerflow/formatters";
+import type { BrokerflowFrequencyDirection } from "@/features/brokerflow/types";
 import { cn } from "@/lib/cn";
 
 function getAccumulationTrendTone(
@@ -53,11 +54,36 @@ function formatPlainNumber(value: number | null | undefined, digits = 2) {
   return value.toFixed(digits);
 }
 
+function getFrequencyDirectionBadgeTone(direction: BrokerflowFrequencyDirection | null) {
+  if (direction === "ACCUM") {
+    return "border-[color:var(--success)]/20 bg-[color:var(--success-soft)] text-[color:var(--success)]";
+  }
+
+  if (direction === "DIST") {
+    return "border-[color:var(--danger)]/20 bg-[color:var(--danger-soft)] text-[color:var(--danger)]";
+  }
+
+  return "border-[color:var(--border)] bg-[color:var(--surface-subtle)] text-[color:var(--muted-foreground)]";
+}
+
+function formatFrequencyDirectionLabel(
+  direction: BrokerflowFrequencyDirection | null,
+  strength: number | null | undefined,
+) {
+  if (direction === null || strength === null || strength === undefined || Number.isNaN(strength)) {
+    return null;
+  }
+
+  const label = direction === "ACCUM" ? "ACC" : direction === "DIST" ? "DST" : "BAL";
+  return `${label} ${strength}`;
+}
+
 type BrokerflowTableProps = {
   dates: string[];
   rows: BrokerflowMatrixRow[];
   cellMetric: "value" | "ownership" | "transaction" | "accumulation";
   showPriceChange: boolean;
+  showFrequencyDirection: boolean;
   showBrokerColumn: boolean;
   onRowSelect?: (row: BrokerflowMatrixRow) => void;
 };
@@ -89,6 +115,7 @@ export function BrokerflowTable({
   rows,
   cellMetric,
   showPriceChange,
+  showFrequencyDirection,
   showBrokerColumn,
   onRowSelect,
 }: BrokerflowTableProps) {
@@ -204,6 +231,8 @@ export function BrokerflowTable({
                     >
                       <Link
                         href={getStockAnalysisRoute(row.stockSymbol)}
+                        target="_blank"
+                        rel="noreferrer"
                         className="flex items-center gap-3 rounded-2xl transition hover:opacity-88"
                         onClick={(event) => event.stopPropagation()}
                       >
@@ -231,13 +260,35 @@ export function BrokerflowTable({
                       const transactionLotSharePercentage =
                         cell?.transactionLotSharePercentage ?? null;
                       const priceChangePercentage = cell?.priceChangePercentage ?? null;
+                      const frequencyDirection = cell?.frequencyDirection ?? null;
+                      const frequencyStrength = cell?.frequencyStrength ?? null;
+                      const frequencyLabel = formatFrequencyDirectionLabel(
+                        frequencyDirection,
+                        frequencyStrength,
+                      );
                       const showOwnership = cellMetric === "ownership";
                       const showAccumulation = cellMetric === "accumulation";
                       const showTransaction = cellMetric === "transaction";
+                      const cellHeightClass =
+                        showPriceChange && showFrequencyDirection
+                          ? "min-h-[58px]"
+                          : showPriceChange || showFrequencyDirection
+                            ? "min-h-[46px]"
+                            : "min-h-[38px]";
 
                       return (
                         <td key={date} className="px-3 py-3 text-right align-middle">
-                          <div className="flex min-h-[38px] flex-col items-end justify-center gap-0.5">
+                          <div className={cn("flex flex-col items-end justify-center gap-0.5", cellHeightClass)}>
+                            {showFrequencyDirection && frequencyLabel ? (
+                              <span
+                                className={cn(
+                                  "inline-flex items-center rounded-md border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.12em]",
+                                  getFrequencyDirectionBadgeTone(frequencyDirection),
+                                )}
+                              >
+                                {frequencyLabel}
+                              </span>
+                            ) : null}
                             {showPriceChange ? (
                               <span
                                 className={cn(

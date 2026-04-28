@@ -18,6 +18,8 @@ const shortDateFormatter = new Intl.DateTimeFormat("id-ID", {
   month: "short",
 });
 
+export type TechnicalStatus = "Overpriced" | "Good Entry" | "Neutral" | "Avoid";
+
 export function formatCompactNumber(value: number | null | undefined) {
   if (value === null || value === undefined || Number.isNaN(value)) {
     return "-";
@@ -89,6 +91,38 @@ export function getValueTone(value: number | string | null | undefined) {
   }
 
   return "text-[color:var(--muted-foreground)]";
+}
+
+export function getTechnicalStatusBadgeClass(status: TechnicalStatus) {
+  if (status === "Good Entry") {
+    return "border-emerald-500/30 bg-emerald-500/12 text-emerald-800";
+  }
+
+  if (status === "Overpriced") {
+    return "border-amber-500/30 bg-amber-500/14 text-amber-800";
+  }
+
+  if (status === "Avoid") {
+    return "border-rose-500/30 bg-rose-500/12 text-rose-800";
+  }
+
+  return "border-slate-300 bg-slate-100 text-slate-700";
+}
+
+export function getTechnicalStatusDotClass(status: TechnicalStatus) {
+  if (status === "Good Entry") {
+    return "bg-emerald-600";
+  }
+
+  if (status === "Overpriced") {
+    return "bg-amber-600";
+  }
+
+  if (status === "Avoid") {
+    return "bg-rose-600";
+  }
+
+  return "bg-slate-500";
 }
 
 export function getScoreTone(color: "green" | "yellow" | "red") {

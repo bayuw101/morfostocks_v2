@@ -9,8 +9,7 @@ import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { SelectField } from "@/components/ui/select-field";
 import { MiniTabs, MiniTabsList, MiniTabsTrigger } from "@/components/ui/mini-tabs";
-import { TextField } from "@/components/ui/text-field";
-import { addDays, formatDateKey, parseSymbolsInput, startOfToday } from "@/features/collectors/shared/collector-ui";
+import { addDays, formatDateKey, startOfToday } from "@/features/collectors/shared/collector-ui";
 import { BrokerflowDetailModal } from "@/features/brokerflow/components/brokerflow-detail-modal";
 import { BrokerflowTable } from "@/features/brokerflow/components/brokerflow-table";
 import { formatCompactValue, formatDateLabel } from "@/features/brokerflow/formatters";
@@ -40,6 +39,7 @@ export function BrokerflowWorkspace() {
   const [groupMode, setGroupMode] = React.useState<"pair" | "stock">("pair");
   const [cellMetric, setCellMetric] = React.useState<"value" | "ownership" | "transaction" | "accumulation">("value");
   const [showPriceChange, setShowPriceChange] = React.useState(false);
+  const [showFrequencyDirection, setShowFrequencyDirection] = React.useState(false);
   const [limit, setLimit] = React.useState("200");
   const [data, setData] = React.useState<BrokerflowMatrixResponse | null>(null);
   const [loading, setLoading] = React.useState(false);
@@ -241,6 +241,18 @@ export function BrokerflowWorkspace() {
             >
               Price %
             </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className={showFrequencyDirection
+                ? "border border-[color:var(--border-strong)] bg-[color:var(--surface)] text-[color:var(--foreground)]"
+                : "text-[color:var(--muted-foreground)]"
+              }
+              onClick={() => setShowFrequencyDirection((current) => !current)}
+            >
+              Accum Dir
+            </Button>
           </div>
         </div>
 
@@ -268,6 +280,7 @@ export function BrokerflowWorkspace() {
         rows={data?.rows ?? []}
         cellMetric={cellMetric}
         showPriceChange={showPriceChange}
+        showFrequencyDirection={showFrequencyDirection}
         showBrokerColumn={groupMode !== "stock"}
         onRowSelect={(row: BrokerflowMatrixRow) => {
           if (!row.brokerCode) {

@@ -1,10 +1,20 @@
 import type {
   ClickHouseTradeFlowDailyWrite,
+  ClickHouseTradeFlowSessionDailyWrite,
+  ClickHouseTradeFlowSessionTierBrokerWrite,
+  ClickHouseTradeFlowSessionTierWrite,
+  ClickHouseTradeFlowSessionZoneBrokerWrite,
+  ClickHouseTradeFlowSessionZoneWrite,
   ClickHouseTradeFlowTierBrokerWrite,
   ClickHouseTradeFlowTierWrite,
   ClickHouseTradeFlowZoneBrokerWrite,
   ClickHouseTradeFlowZoneWrite,
+  LegacyTradeFlowMeta,
   LegacyTradeFlowPayload,
+  LegacyTradeFlowSessionPayload,
+  LegacyTradeFlowSessionScope,
+  LegacyTradeFlowSummary,
+  LegacyTradeFlowZones,
   LegacyOhlcPayload,
   LegacyTierAggregated,
   LegacyZoneAggregated,
@@ -15,6 +25,12 @@ const BIGPLAYER_TIERS = new Set([1, 2, 3, 4]);
 const TRANSITION_TIERS = new Set([5, 6]);
 const RETAIL_TIERS = new Set([7, 8, 9, 10]);
 type TierSideKey = "aggressive_buy" | "aggressive_sell" | "passive_buy" | "passive_sell";
+type LegacyTradeFlowPayloadVariant = {
+  tiers: LegacyTradeFlowPayload["tiers"];
+  zones?: LegacyTradeFlowZones;
+  summary: LegacyTradeFlowSummary;
+  meta?: LegacyTradeFlowMeta;
+};
 
 function toDateKey(input: Date | string): string {
   if (input instanceof Date) {
@@ -132,7 +148,9 @@ function aggregateZoneFromTierEntries(
   };
 }
 
-function deriveZones(payload: LegacyTradeFlowPayload): Record<"bigplayer" | "transition" | "retail", LegacyZoneAggregated> {
+function deriveZones(
+  payload: LegacyTradeFlowPayloadVariant,
+): Record<"bigplayer" | "transition" | "retail", LegacyZoneAggregated> {
   const tierEntries = Object.entries(payload.tiers)
     .map(([tierKey, tier]) => [Number(tierKey.replace(/\D/g, "")), tier] as const)
     .filter(([tier]) => Number.isFinite(tier));
@@ -190,7 +208,7 @@ function deriveZones(payload: LegacyTradeFlowPayload): Record<"bigplayer" | "tra
   };
 }
 
-function getZoneMetadata(payload: LegacyTradeFlowPayload): {
+function getZoneMetadata(payload: LegacyTradeFlowPayloadVariant): {
   zoneModel: string;
   liquidityBand: string;
   profileDate: string | null;
@@ -218,7 +236,7 @@ function resolveZoneFromTier(tier: number): "bigplayer" | "transition" | "retail
   return null;
 }
 
-function deriveTradeFlowSummary(payload: LegacyTradeFlowPayload): {
+function deriveTradeFlowSummary(payload: LegacyTradeFlowPayloadVariant): {
   totalNetValue: number;
   totalNetLot: number;
   bigplayerNetValue: number;
@@ -292,15 +310,30 @@ export function mapLegacyOhlcToPostgres(payload: LegacyOhlcPayload): PostgresOhl
   };
 }
 
-export function mapLegacyTradeFlowToClickHouse(payload: LegacyTradeFlowPayload): {
+function buildSessionScopedPayloads(
+  payload: LegacyTradeFlowPayload,
+): Array<{ sessionScope: LegacyTradeFlowSessionScope; payload: LegacyTradeFlowSessionPayload }> {
+  return (Object.entries(payload.sessionScopes ?? {}) as Array<
+    [LegacyTradeFlowSessionScope, LegacyTradeFlowSessionPayload | undefined]
+  >)
+    .flatMap(([sessionScope, sessionPayload]) =>
+      sessionPayload ? [{ sessionScope, payload: sessionPayload }] : [],
+    )
+    .sort((left, right) => left.sessionScope.localeCompare(right.sessionScope));
+}
+
+function mapTradeFlowPayloadVariant(params: {
+  tradeDate: string;
+  stockSymbol: string;
+  payload: LegacyTradeFlowPayloadVariant;
+}): {
   daily: ClickHouseTradeFlowDailyWrite;
   tiers: ClickHouseTradeFlowTierWrite[];
   zones: ClickHouseTradeFlowZoneWrite[];
   tierBrokers: ClickHouseTradeFlowTierBrokerWrite[];
   zoneBrokers: ClickHouseTradeFlowZoneBrokerWrite[];
 } {
-  const tradeDate = toDateKey(payload.date);
-  const stockSymbol = payload.stockSymbol.trim().toUpperCase();
+  const { tradeDate, stockSymbol, payload } = params;
   const zones = deriveZones(payload);
   const summary = deriveTradeFlowSummary(payload);
   const zoneMetadata = getZoneMetadata(payload);
@@ -559,5 +592,66 @@ export function mapLegacyTradeFlowToClickHouse(payload: LegacyTradeFlowPayload):
     zones: zoneRows,
     tierBrokers,
     zoneBrokers,
+  };
+}
+
+export function mapLegacyTradeFlowToClickHouse(payload: LegacyTradeFlowPayload): {
+  daily: ClickHouseTradeFlowDailyWrite;
+  tiers: ClickHouseTradeFlowTierWrite[];
+  zones: ClickHouseTradeFlowZoneWrite[];
+  tierBrokers: ClickHouseTradeFlowTierBrokerWrite[];
+  zoneBrokers: ClickHouseTradeFlowZoneBrokerWrite[];
+  sessionDaily: ClickHouseTradeFlowSessionDailyWrite[];
+  sessionTiers: ClickHouseTradeFlowSessionTierWrite[];
+  sessionZones: ClickHouseTradeFlowSessionZoneWrite[];
+  sessionTierBrokers: ClickHouseTradeFlowSessionTierBrokerWrite[];
+  sessionZoneBrokers: ClickHouseTradeFlowSessionZoneBrokerWrite[];
+} {
+  const tradeDate = toDateKey(payload.date);
+  const stockSymbol = payload.stockSymbol.trim().toUpperCase();
+  const currentRows = mapTradeFlowPayloadVariant({
+    tradeDate,
+    stockSymbol,
+    payload,
+  });
+  const sessionRows = buildSessionScopedPayloads(payload).map((entry) => ({
+    sessionScope: entry.sessionScope,
+    rows: mapTradeFlowPayloadVariant({
+      tradeDate,
+      stockSymbol,
+      payload: entry.payload,
+    }),
+  }));
+
+  return {
+    ...currentRows,
+    sessionDaily: sessionRows.map(({ sessionScope, rows }) => ({
+      ...rows.daily,
+      session_scope: sessionScope,
+    })),
+    sessionTiers: sessionRows.flatMap(({ sessionScope, rows }) =>
+      rows.tiers.map((row) => ({
+        ...row,
+        session_scope: sessionScope,
+      })),
+    ),
+    sessionZones: sessionRows.flatMap(({ sessionScope, rows }) =>
+      rows.zones.map((row) => ({
+        ...row,
+        session_scope: sessionScope,
+      })),
+    ),
+    sessionTierBrokers: sessionRows.flatMap(({ sessionScope, rows }) =>
+      rows.tierBrokers.map((row) => ({
+        ...row,
+        session_scope: sessionScope,
+      })),
+    ),
+    sessionZoneBrokers: sessionRows.flatMap(({ sessionScope, rows }) =>
+      rows.zoneBrokers.map((row) => ({
+        ...row,
+        session_scope: sessionScope,
+      })),
+    ),
   };
 }

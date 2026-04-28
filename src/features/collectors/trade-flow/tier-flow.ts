@@ -19,11 +19,14 @@ import type {
   TierId,
   TierSideAggregated,
   TierSideBrokerDetail,
+  TradeFlowSessionScope,
   TradeSequence,
   ZoneAggregated,
 } from "@/features/collectors/trade-flow/tier-flow-types";
 
 const PAGE_LIMIT = 100;
+const TRADE_FLOW_CORE_START = "09:00:00";
+const TRADE_FLOW_CLOSING_START = "15:50:00";
 
 function parseNumberFromString(input: string): number {
   if (!input) {
@@ -399,28 +402,37 @@ function aggregateZoneFromSequences(params: {
   };
 }
 
-export function buildDailyEntry(
+function isRegularBoardTrade(trade: RunningTradeRaw) {
+  return trade.market_board === "RG";
+}
+
+function selectTradesForSessionScope(
+  rawTrades: RunningTradeRaw[],
+  sessionScope: TradeFlowSessionScope,
+) {
+  return rawTrades.filter((trade) => {
+    if (!isRegularBoardTrade(trade)) {
+      return false;
+    }
+
+    if (sessionScope === "full_day") {
+      return true;
+    }
+
+    if (sessionScope === "closing") {
+      return trade.time >= TRADE_FLOW_CLOSING_START;
+    }
+
+    return trade.time >= TRADE_FLOW_CORE_START && trade.time < TRADE_FLOW_CLOSING_START;
+  });
+}
+
+function buildDailyEntryFromTrades(
   symbol: string,
   date: string,
-  rawTrades: RunningTradeRaw[],
+  regularBoardTrades: RunningTradeRaw[],
   liquidityProfile?: TradeFlowLiquidityProfile,
 ): DailyTradeFlowEntry {
-  const regularBoardTrades = rawTrades.filter((trade) => {
-    if (trade.market_board !== "RG") {
-      return false;
-    }
-
-    if (trade.time < "09:00:00") {
-      return false;
-    }
-
-    if (trade.time >= "15:50:00") {
-      return false;
-    }
-
-    return true;
-  });
-
   const aggressiveSequences = groupConsecutiveTrades(regularBoardTrades, date, "AGGRESSIVE");
   const passiveSequences = groupConsecutiveTrades(regularBoardTrades, date, "PASSIVE");
   const zoneProfile = liquidityProfile ?? createFallbackLiquidityProfile();
@@ -606,4 +618,41 @@ export function buildDailyEntry(
       profile_date: zoneProfile.profileDate,
     },
   };
+}
+
+export function buildDailyEntriesBySession(
+  symbol: string,
+  date: string,
+  rawTrades: RunningTradeRaw[],
+  liquidityProfile?: TradeFlowLiquidityProfile,
+): Record<TradeFlowSessionScope, DailyTradeFlowEntry> {
+  return {
+    core: buildDailyEntryFromTrades(
+      symbol,
+      date,
+      selectTradesForSessionScope(rawTrades, "core"),
+      liquidityProfile,
+    ),
+    closing: buildDailyEntryFromTrades(
+      symbol,
+      date,
+      selectTradesForSessionScope(rawTrades, "closing"),
+      liquidityProfile,
+    ),
+    full_day: buildDailyEntryFromTrades(
+      symbol,
+      date,
+      selectTradesForSessionScope(rawTrades, "full_day"),
+      liquidityProfile,
+    ),
+  };
+}
+
+export function buildDailyEntry(
+  symbol: string,
+  date: string,
+  rawTrades: RunningTradeRaw[],
+  liquidityProfile?: TradeFlowLiquidityProfile,
+): DailyTradeFlowEntry {
+  return buildDailyEntriesBySession(symbol, date, rawTrades, liquidityProfile).core;
 }

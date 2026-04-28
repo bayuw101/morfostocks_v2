@@ -7,6 +7,7 @@ import { MiniTabs, MiniTabsList, MiniTabsTrigger } from "@/components/ui/mini-ta
 import { Panel } from "@/components/ui/panel";
 import { DateStepper } from "@/components/ui/date-stepper";
 import { formatCompactNumber, formatDateLabel, getValueTone } from "@/features/stock-detail/formatters";
+import { resolveFrequencyPressure } from "@/features/stock-detail/frequency-pressure";
 import type { StockDetailBrokerHistoryDay } from "@/features/stock-detail/types";
 import { cn } from "@/lib/cn";
 
@@ -41,13 +42,11 @@ export function StockBrokerStudyPanel({
     return brokers.find((day) => day.date === selectedDate) ?? null;
   }, [brokers, selectedDate]);
 
-  const { buyers, sellers, totalBuy, totalSell, maxMagnitude } = React.useMemo(() => {
+  const { buyers, sellers, maxMagnitude } = React.useMemo(() => {
     if (!dailyData) {
       return {
         buyers: [] as Array<{ code: string; value: number }>,
         sellers: [] as Array<{ code: string; value: number }>,
-        totalBuy: 0,
-        totalSell: 0,
         maxMagnitude: 1,
       };
     }
@@ -57,23 +56,41 @@ export function StockBrokerStudyPanel({
       .filter((entry) => entry.code !== "total_net");
     const buyers = entries.filter((entry) => entry.value > 0).sort((left, right) => right.value - left.value);
     const sellers = entries.filter((entry) => entry.value < 0).sort((left, right) => left.value - right.value);
-    const totalBuy = buyers.reduce((total, entry) => total + entry.value, 0);
-    const totalSell = sellers.reduce((total, entry) => total + entry.value, 0);
     const maxMagnitude = Math.max(
       1,
       ...buyers.map((entry) => entry.value),
       ...sellers.map((entry) => Math.abs(entry.value)),
     );
 
-    return { buyers, sellers, totalBuy, totalSell, maxMagnitude };
+    return { buyers, sellers, maxMagnitude };
   }, [dailyData]);
 
-  const netValue = dailyData?.totalNetValue ?? totalBuy + totalSell;
   const visibleBrokerCount = buyers.length + sellers.length;
+  const pressure = React.useMemo(
+    () =>
+      resolveFrequencyPressure(
+        dailyData?.totalBuyFrequency ?? 0,
+        dailyData?.totalSellFrequency ?? 0,
+      ),
+    [dailyData],
+  );
+  const pressureFillWidth = `${Math.max(0, Math.min(50, pressure.edgeRatio * 50))}%`;
+  const pressureAccentClass =
+    pressure.dominantSide === "accum"
+      ? "text-emerald-600"
+      : pressure.dominantSide === "dist"
+        ? "text-rose-600"
+        : "text-[color:var(--foreground)]";
+  const pressureBadgeClass =
+    pressure.dominantSide === "accum"
+      ? "bg-emerald-500/10 text-emerald-600 ring-emerald-500/20"
+      : pressure.dominantSide === "dist"
+        ? "bg-rose-500/10 text-rose-600 ring-rose-500/20"
+        : "bg-[color:var(--surface-subtle)] text-[color:var(--muted-foreground)] ring-[color:var(--border)]";
 
   return (
     <Panel className="flex h-full flex-col overflow-hidden">
-      <div className="border-b border-[color:var(--border)] px-4 py-4">
+      <div className="border-b border-[color:var(--border)] px-5 py-5">
         <div className="flex items-center justify-between gap-3">
           <div className="space-y-1">
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
@@ -87,7 +104,7 @@ export function StockBrokerStudyPanel({
             {dailyData ? `${visibleBrokerCount} broker` : "No data"}
           </Badge>
         </div>
-        <div className="mt-3 grid gap-3">
+        <div className="mt-4 grid gap-3">
           <DateStepper
             value={selectedDate}
             min={minDate}
@@ -108,9 +125,9 @@ export function StockBrokerStudyPanel({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 border-b border-[color:var(--border)] bg-[color:var(--surface-subtle)] text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-        <div className="border-r border-[color:var(--border)] px-3 py-2 text-center">Buy</div>
-        <div className="px-3 py-2 text-center">Sell</div>
+      <div className="grid grid-cols-2 border-b border-[color:var(--border)] bg-[color:var(--surface-subtle)] text-[10px] font-semibold uppercase tracking-[0.18em] text-[color:var(--muted-foreground)]">
+        <div className="border-r border-[color:var(--border)] px-4 py-2.5 text-center">Buy</div>
+        <div className="px-4 py-2.5 text-center">Sell</div>
       </div>
 
       <div className="grid flex-1 min-h-0 grid-cols-2 divide-x divide-[color:var(--border)]">
@@ -136,7 +153,7 @@ export function StockBrokerStudyPanel({
                     type="button"
                     onClick={() => onSelectBroker(active ? null : row.code)}
                     className={cn(
-                      "relative flex cursor-pointer w-full items-center justify-between gap-3 overflow-hidden border-b border-[color:var(--border)] px-3 py-2 text-left transition-colors",
+                      "relative flex w-full cursor-pointer items-center justify-between gap-3 overflow-hidden border-b border-[color:var(--border)] px-4 py-3 text-left transition-colors",
                       isLoading && "animate-pulse",
                       active
                         ? section.side === "buy"
@@ -183,33 +200,35 @@ export function StockBrokerStudyPanel({
         ))}
       </div>
 
-      <div className="border-t border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-4 py-4">
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--surface)] px-2 py-2.5 transition hover:border-[color:var(--border-strong)]">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
-              Buy
-            </p>
-            <p className="mt-1 text-xs font-bold text-emerald-500">
-              {formatCompactNumber(totalBuy)}
-            </p>
+      <div className="border-t border-[color:var(--border)] bg-[color:var(--surface-subtle)] p-2">
+        <div className=" rounded-[16px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-3 py-3">
+            <div className="mb-2 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.16em]">
+              <span className="text-rose-500">DST</span>
+              <span className="text-[color:var(--muted-foreground)]">{pressure.edgePct.toFixed(1)}%</span>
+              <span className="text-emerald-500">ACC</span>
+            </div>
+            <div className="relative h-2.5 overflow-hidden rounded-full bg-[color:var(--border)]/70">
+              <span className="absolute inset-y-0 left-1/2 w-px bg-[color:var(--surface)]/90" />
+              {pressure.dominantSide === "accum" ? (
+                <span
+                  className="absolute inset-y-0 left-1/2 rounded-r-full bg-emerald-500/85"
+                  style={{ width: pressureFillWidth }}
+                />
+              ) : null}
+              {pressure.dominantSide === "dist" ? (
+                <span
+                  className="absolute inset-y-0 right-1/2 rounded-l-full bg-rose-500/85"
+                  style={{ width: pressureFillWidth }}
+                />
+              ) : null}
+            </div>
+
+            <div className="mt-3 flex items-center justify-between gap-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
+              <span>Buy {formatCompactNumber(pressure.buyFrequency)}</span>
+              <span>{pressure.label}</span>
+              <span>Sell {formatCompactNumber(pressure.sellFrequency)}</span>
+            </div>
           </div>
-          <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--surface)] px-2 py-2.5 transition hover:border-[color:var(--border-strong)]">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
-              Sell
-            </p>
-            <p className="mt-1 text-xs font-bold text-rose-500">
-              {formatCompactNumber(totalSell)}
-            </p>
-          </div>
-          <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--surface)] px-2 py-2.5 transition hover:border-[color:var(--border-strong)]">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
-              Net
-            </p>
-            <p className={cn("mt-1 text-xs font-bold", getValueTone(netValue))}>
-              {formatCompactNumber(netValue)}
-            </p>
-          </div>
-        </div>
       </div>
     </Panel>
   );

@@ -8,6 +8,8 @@ export type BrokerFlowMatrixPointRow = {
   stock_symbol: string;
   daily_net_value: string;
   daily_net_lot: string;
+  daily_buy_frequency: number;
+  daily_sell_frequency: number;
   total_net_value: string;
   total_net_lot: string;
 };
@@ -83,6 +85,7 @@ export interface BrokerFlowReadRepository {
     to?: string;
     investorScope?: BrokerFlowInvestorScope;
     groupByStock?: boolean;
+    brokerCodes?: string[];
     stockSymbols?: string[];
     pairs?: Array<{ brokerCode: string; stockSymbol: string }>;
   }): Promise<BrokerFlowMatrixPointRow[]>;
@@ -231,6 +234,30 @@ function getSellLotExpression(scope: BrokerFlowInvestorScope) {
   }
 }
 
+function getBuyFrequencyExpression(scope: BrokerFlowInvestorScope) {
+  switch (scope) {
+    case "foreign":
+      return "toInt64(foreign_buy_freq)";
+    case "local":
+      return "greatest(toInt64(all_buy_freq) - toInt64(foreign_buy_freq), 0)";
+    case "all":
+    default:
+      return "toInt64(all_buy_freq)";
+  }
+}
+
+function getSellFrequencyExpression(scope: BrokerFlowInvestorScope) {
+  switch (scope) {
+    case "foreign":
+      return "toInt64(foreign_sell_freq)";
+    case "local":
+      return "greatest(toInt64(all_sell_freq) - toInt64(foreign_sell_freq), 0)";
+    case "all":
+    default:
+      return "toInt64(all_sell_freq)";
+  }
+}
+
 export function createBrokerFlowReadRepository(
   executor: ClickHouseCommandExecutor,
 ): BrokerFlowReadRepository {
@@ -376,23 +403,73 @@ export function createBrokerFlowReadRepository(
       const normalizedStockSymbols = normalizeTokens(stockSymbols, /^[A-Z0-9._-]{1,12}$/);
       const netValueExpression = getNetValueExpression(investorScope);
       const netLotExpression = `${getBuyLotExpression(investorScope)} - ${getSellLotExpression(investorScope)}`;
+      const buyFrequencyExpression = getBuyFrequencyExpression(investorScope);
+      const sellFrequencyExpression = getSellFrequencyExpression(investorScope);
       const limitedRows = normalizeLimit(limit, 200, 1500);
+
+      if (groupByStock) {
+        return executor.query<BrokerFlowMatrixPointRow>(`
+          WITH daily AS (
+            SELECT
+              trade_date,
+              stock_symbol,
+              sum(${netValueExpression}) AS daily_net_value,
+              sum(${netLotExpression}) AS daily_net_lot,
+              sum(${buyFrequencyExpression}) AS daily_buy_frequency,
+              sum(${sellFrequencyExpression}) AS daily_sell_frequency
+            FROM analytics.broker_flow_daily
+            WHERE 1 = 1
+            ${buildDateWindowClause(from, to)}
+            ${buildInClause("broker_code", normalizedBrokerCodes)}
+            ${buildInClause("stock_symbol", normalizedStockSymbols)}
+            GROUP BY trade_date, stock_symbol
+          ),
+          ranked AS (
+            SELECT
+              stock_symbol,
+              sum(daily_net_value) AS total_net_value,
+              sum(daily_net_lot) AS total_net_lot
+            FROM daily
+            GROUP BY stock_symbol
+            ORDER BY total_net_value DESC, stock_symbol ASC
+            LIMIT ${limitedRows}
+          )
+          SELECT
+            daily.trade_date,
+            '' AS broker_code,
+            daily.stock_symbol,
+            toString(daily.daily_net_value) AS daily_net_value,
+            toString(daily.daily_net_lot) AS daily_net_lot,
+            toUInt32(daily.daily_buy_frequency) AS daily_buy_frequency,
+            toUInt32(daily.daily_sell_frequency) AS daily_sell_frequency,
+            toString(ranked.total_net_value) AS total_net_value,
+            toString(ranked.total_net_lot) AS total_net_lot
+          FROM daily
+          INNER JOIN ranked
+            ON ranked.stock_symbol = daily.stock_symbol
+          ORDER BY
+            ranked.total_net_value DESC,
+            daily.stock_symbol ASC,
+            daily.trade_date ASC
+        `);
+      }
 
       return executor.query<BrokerFlowMatrixPointRow>(`
         WITH daily AS (
           SELECT
             trade_date,
-            ${groupByStock ? "'' AS broker_code" : "broker_code"},
+            broker_code,
             stock_symbol,
             sum(${netValueExpression}) AS daily_net_value,
-            sum(${netLotExpression}) AS daily_net_lot
+            sum(${netLotExpression}) AS daily_net_lot,
+            sum(${buyFrequencyExpression}) AS daily_buy_frequency,
+            sum(${sellFrequencyExpression}) AS daily_sell_frequency
           FROM analytics.broker_flow_daily
           WHERE 1 = 1
           ${buildDateWindowClause(from, to)}
           ${buildInClause("broker_code", normalizedBrokerCodes)}
           ${buildInClause("stock_symbol", normalizedStockSymbols)}
-          GROUP BY
-            ${groupByStock ? "trade_date, stock_symbol" : "trade_date, broker_code, stock_symbol"}
+          GROUP BY trade_date, broker_code, stock_symbol
         ),
         ranked AS (
           SELECT
@@ -411,6 +488,8 @@ export function createBrokerFlowReadRepository(
           daily.stock_symbol,
           toString(daily.daily_net_value) AS daily_net_value,
           toString(daily.daily_net_lot) AS daily_net_lot,
+          toUInt32(daily.daily_buy_frequency) AS daily_buy_frequency,
+          toUInt32(daily.daily_sell_frequency) AS daily_sell_frequency,
           toString(ranked.total_net_value) AS total_net_value,
           toString(ranked.total_net_lot) AS total_net_lot
         FROM daily
@@ -430,12 +509,17 @@ export function createBrokerFlowReadRepository(
       to,
       investorScope = "all",
       groupByStock = false,
+      brokerCodes,
       stockSymbols,
       pairs,
     }) {
+      const normalizedBrokerCodes = normalizeTokens(brokerCodes, /^[A-Z0-9]{1,8}$/);
       const normalizedStockSymbols = normalizeTokens(stockSymbols, /^[A-Z0-9._-]{1,12}$/);
       const netValueExpression = getNetValueExpression(investorScope);
       const netLotExpression = `${getBuyLotExpression(investorScope)} - ${getSellLotExpression(investorScope)}`;
+      const buyFrequencyExpression = getBuyFrequencyExpression(investorScope);
+      const sellFrequencyExpression = getSellFrequencyExpression(investorScope);
+      const brokerClause = buildInClause("broker_code", normalizedBrokerCodes);
       const stockClause = groupByStock ? buildInClause("stock_symbol", normalizedStockSymbols) : "";
       const pairClause = groupByStock ? "" : buildPairInClause(pairs ?? []);
 
@@ -443,21 +527,67 @@ export function createBrokerFlowReadRepository(
         return [];
       }
 
+      if (groupByStock) {
+        return executor.query<BrokerFlowMatrixPointRow>(`
+          WITH daily AS (
+            SELECT
+              trade_date,
+              stock_symbol,
+              sum(${netValueExpression}) AS daily_net_value,
+              sum(${netLotExpression}) AS daily_net_lot,
+              sum(${buyFrequencyExpression}) AS daily_buy_frequency,
+              sum(${sellFrequencyExpression}) AS daily_sell_frequency
+            FROM analytics.broker_flow_daily
+            WHERE 1 = 1
+            ${buildDateWindowClause(from, to)}
+            ${brokerClause}
+            ${stockClause}
+            GROUP BY trade_date, stock_symbol
+          ),
+          totals AS (
+            SELECT
+              stock_symbol,
+              sum(daily_net_value) AS total_net_value,
+              sum(daily_net_lot) AS total_net_lot
+            FROM daily
+            GROUP BY stock_symbol
+          )
+          SELECT
+            daily.trade_date,
+            '' AS broker_code,
+            daily.stock_symbol,
+            toString(daily.daily_net_value) AS daily_net_value,
+            toString(daily.daily_net_lot) AS daily_net_lot,
+            toUInt32(daily.daily_buy_frequency) AS daily_buy_frequency,
+            toUInt32(daily.daily_sell_frequency) AS daily_sell_frequency,
+            toString(totals.total_net_value) AS total_net_value,
+            toString(totals.total_net_lot) AS total_net_lot
+          FROM daily
+          INNER JOIN totals
+            ON totals.stock_symbol = daily.stock_symbol
+          ORDER BY
+            daily.stock_symbol ASC,
+            daily.trade_date ASC
+        `);
+      }
+
       return executor.query<BrokerFlowMatrixPointRow>(`
         WITH daily AS (
           SELECT
             trade_date,
-            ${groupByStock ? "'' AS broker_code" : "broker_code"},
+            broker_code,
             stock_symbol,
             sum(${netValueExpression}) AS daily_net_value,
-            sum(${netLotExpression}) AS daily_net_lot
+            sum(${netLotExpression}) AS daily_net_lot,
+            sum(${buyFrequencyExpression}) AS daily_buy_frequency,
+            sum(${sellFrequencyExpression}) AS daily_sell_frequency
           FROM analytics.broker_flow_daily
           WHERE 1 = 1
-          ${buildDateWindowClause(from, to)}
-          ${stockClause}
-          ${pairClause}
-          GROUP BY
-            ${groupByStock ? "trade_date, stock_symbol" : "trade_date, broker_code, stock_symbol"}
+            ${buildDateWindowClause(from, to)}
+            ${brokerClause}
+            ${stockClause}
+            ${pairClause}
+            GROUP BY trade_date, broker_code, stock_symbol
         ),
         totals AS (
           SELECT
@@ -474,6 +604,8 @@ export function createBrokerFlowReadRepository(
           daily.stock_symbol,
           toString(daily.daily_net_value) AS daily_net_value,
           toString(daily.daily_net_lot) AS daily_net_lot,
+          toUInt32(daily.daily_buy_frequency) AS daily_buy_frequency,
+          toUInt32(daily.daily_sell_frequency) AS daily_sell_frequency,
           toString(totals.total_net_value) AS total_net_value,
           toString(totals.total_net_lot) AS total_net_lot
         FROM daily

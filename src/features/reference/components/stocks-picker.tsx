@@ -35,6 +35,7 @@ type StocksPickerProps = {
   helperText?: string;
   defaultSymbols?: string[];
   applyInitialSelection?: boolean;
+  compact?: boolean;
 };
 
 function normalizeStocks(stocks: StockOption[]) {
@@ -85,6 +86,7 @@ export function StocksPicker({
   helperText,
   defaultSymbols = [],
   applyInitialSelection = true,
+  compact = false,
 }: StocksPickerProps) {
   const { toast } = useToast();
   const [open, setOpen] = React.useState(false);
@@ -328,164 +330,322 @@ export function StocksPicker({
   }
 
   return (
-    <div ref={rootRef} className={cn("w-full", className)}>
-      <FieldShell
-        label={label}
-        active={open || focused}
-        filled={open || focused || value.length > 0}
-        disabled={disabled}
-        error={error ?? undefined}
-        helperText={
-          error
-            ? undefined
-            : helperText ??
-              (isLoadingStocks
-                ? "Loading emitent universe..."
-                : `${formatInteger(stocks.length)} emitent available`)
-        }
-        suffix={
-          isLoadingTopStocks || isLoadingLiquidStocks || isLoadingStocks ? (
-            <LoaderCircle className="h-4 w-4 animate-spin" />
-          ) : (
-            <ChevronsUpDown className="h-4 w-4" />
-          )
-        }
-      >
-        <button
-          ref={buttonRef}
-          type="button"
-          disabled={disabled}
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          onClick={() => {
-            setOpen((previousValue) => {
-              const nextOpen = !previousValue;
-              setFocused(nextOpen);
-              return nextOpen;
-            });
-          }}
-          onFocus={() => {
-            setFocused(true);
-          }}
-          onBlur={() => {
-            if (!open) {
-              setFocused(false);
-            }
-          }}
-          className="h-[58px] w-full bg-transparent px-4 pb-2.5 pt-7 text-left text-sm font-semibold text-[color:var(--foreground)] outline-none"
-        >
-          <span
-            className={cn(
-              "block truncate",
-              value.length === 0 && "text-[color:var(--muted-foreground)]",
-            )}
-          >
-            {triggerLabel}
-          </span>
-        </button>
+    <div
+      ref={rootRef}
+      className={cn("w-full", compact && "relative", open && "z-50", className)}
+    >
+      {compact ? (
+        <>
+          <div className="relative">
+            <button
+              ref={buttonRef}
+              type="button"
+              disabled={disabled}
+              aria-haspopup="listbox"
+              aria-expanded={open}
+              onClick={() => {
+                setOpen((previousValue) => {
+                  const nextOpen = !previousValue;
+                  setFocused(nextOpen);
+                  return nextOpen;
+                });
+              }}
+              onFocus={() => {
+                setFocused(true);
+              }}
+              onBlur={() => {
+                if (!open) {
+                  setFocused(false);
+                }
+              }}
+              className={cn(
+                "h-10 w-full rounded-xl border bg-[color:var(--background-elevated)] px-3 pr-10 text-left text-sm font-semibold text-[color:var(--foreground)] outline-none transition-colors",
+                open || focused
+                  ? "border-[color:var(--brand)] shadow-[0_0_0_3px_rgba(58,96,148,0.12)]"
+                  : "border-[color:var(--border)] hover:border-[color:var(--border-strong)]",
+                disabled && "cursor-not-allowed opacity-70",
+              )}
+            >
+              <span
+                className={cn(
+                  "block truncate",
+                  value.length === 0 && "text-[color:var(--muted-foreground)]",
+                )}
+              >
+                {triggerLabel}
+              </span>
+            </button>
 
-        {open ? (
-          <div className="absolute left-0 top-full z-50 mt-1.5 w-full overflow-hidden rounded-[24px] border border-[color:var(--border-strong)] bg-[color:var(--surface)] p-2 shadow-[0_28px_64px_rgba(9,17,28,0.18)]">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-3">
-                <Search className="h-4 w-4 text-[color:var(--muted-foreground)]" />
-                <input
-                  ref={searchRef}
-                  type="text"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value.toUpperCase())}
-                  placeholder="Search stocks"
-                  className="h-11 w-full bg-transparent text-sm font-medium text-[color:var(--foreground)] outline-none placeholder:text-[color:var(--muted-foreground)]"
-                />
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={selectAllStocks}
-                  disabled={disabled || stocks.length === 0 || isLoadingStocks}
-                >
-                  All stocks
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void selectTopStocks()}
-                  disabled={disabled || isLoadingTopStocks || isLoadingLiquidStocks}
-                >
-                  {isLoadingTopStocks ? "Loading Top 300" : "Top 300"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void selectLiquidStocks()}
-                  disabled={disabled || isLoadingLiquidStocks || isLoadingTopStocks}
-                >
-                  {isLoadingLiquidStocks ? "Loading Liquid" : "Liquid only"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={clearSelection}
-                  disabled={disabled || value.length === 0}
-                >
-                  Clear
-                </Button>
-              </div>
-
-              <div className="rounded-[20px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)]">
-                <div className="flex items-center justify-between border-b border-[color:var(--border)] px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-                  <span>Stocks</span>
-                  <span>{formatInteger(filteredStocks.length)} visible</span>
-                </div>
-
-                <div className="max-h-[320px] overflow-y-auto p-2">
-                  {filteredStocks.length === 0 ? (
-                    <div className="px-3 py-6 text-sm text-[color:var(--muted-foreground)]">
-                      {isLoadingStocks ? "Loading emitent..." : "Tidak ada emitent yang cocok."}
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap gap-1.5 p-1 text-left">
-                      {filteredStocks.map((stock) => {
-                        const isSelected = selectedSet.has(stock.symbol);
-
-                        return (
-                          <button
-                            key={stock.symbol}
-                            type="button"
-                            role="option"
-                            aria-selected={isSelected}
-                            onClick={() => toggleSymbol(stock.symbol)}
-                            className={cn(
-                              "rounded-[12px] border px-3 py-1.5 text-xs font-semibold transition-colors",
-                              isSelected
-                                ? "border-[color:var(--brand)] bg-[color:var(--brand-strong)] text-white shadow-[0_4px_12px_rgba(39,69,111,0.25)]"
-                                : "border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--foreground)] hover:border-[color:var(--border-strong)] hover:bg-[color:var(--surface-subtle)]",
-                            )}
-                          >
-                            {stock.symbol}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="px-1 text-xs text-[color:var(--muted-foreground)]">
-                {value.length > 0
-                  ? `${formatInteger(value.length)} emitent selected • ${formatSymbolPreview(value, 8)}`
-                  : "Pilih emitent, semua emitent, Top 300 berbasis OHLCV, atau Liquid only dari IDX30/LQ45/IDX80/KOMPAS100."}
-              </div>
+            <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[color:var(--muted-foreground)]">
+              {isLoadingTopStocks || isLoadingLiquidStocks || isLoadingStocks ? (
+                <LoaderCircle className="h-4 w-4 animate-spin" />
+              ) : (
+                <ChevronsUpDown className="h-4 w-4" />
+              )}
             </div>
           </div>
-        ) : null}
-      </FieldShell>
+
+          {open ? (
+            <div className="absolute left-0 top-full z-50 mt-1.5 w-full overflow-hidden rounded-[24px] border border-[color:var(--border-strong)] bg-[color:var(--surface)] p-2 shadow-[0_28px_64px_rgba(9,17,28,0.18)]">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-3">
+                  <Search className="h-4 w-4 text-[color:var(--muted-foreground)]" />
+                  <input
+                    ref={searchRef}
+                    type="text"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value.toUpperCase())}
+                    placeholder="Search stocks"
+                    className="h-11 w-full bg-transparent text-sm font-medium text-[color:var(--foreground)] outline-none placeholder:text-[color:var(--muted-foreground)]"
+                  />
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={selectAllStocks}
+                    disabled={disabled || stocks.length === 0 || isLoadingStocks}
+                  >
+                    All stocks
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void selectTopStocks()}
+                    disabled={disabled || isLoadingTopStocks || isLoadingLiquidStocks}
+                  >
+                    {isLoadingTopStocks ? "Loading Top 300" : "Top 300"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void selectLiquidStocks()}
+                    disabled={disabled || isLoadingLiquidStocks || isLoadingTopStocks}
+                  >
+                    {isLoadingLiquidStocks ? "Loading Liquid" : "Liquid only"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={clearSelection}
+                    disabled={disabled || value.length === 0}
+                  >
+                    Clear
+                  </Button>
+                </div>
+
+                <div className="rounded-[20px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)]">
+                  <div className="flex items-center justify-between border-b border-[color:var(--border)] px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
+                    <span>Stocks</span>
+                    <span>{formatInteger(filteredStocks.length)} visible</span>
+                  </div>
+
+                  <div className="max-h-[320px] overflow-y-auto p-2">
+                    {filteredStocks.length === 0 ? (
+                      <div className="px-3 py-6 text-sm text-[color:var(--muted-foreground)]">
+                        {isLoadingStocks ? "Loading emitent..." : "Tidak ada emitent yang cocok."}
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5 p-1 text-left">
+                        {filteredStocks.map((stock) => {
+                          const isSelected = selectedSet.has(stock.symbol);
+
+                          return (
+                            <button
+                              key={stock.symbol}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              onClick={() => toggleSymbol(stock.symbol)}
+                              className={cn(
+                                "rounded-[12px] border px-3 py-1.5 text-xs font-semibold transition-colors",
+                                isSelected
+                                  ? "border-[color:var(--brand)] bg-[color:var(--brand-strong)] text-white shadow-[0_4px_12px_rgba(39,69,111,0.25)]"
+                                  : "border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--foreground)] hover:border-[color:var(--border-strong)] hover:bg-[color:var(--surface-subtle)]",
+                              )}
+                            >
+                              {stock.symbol}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="px-1 text-xs text-[color:var(--muted-foreground)]">
+                  {value.length > 0
+                    ? `${formatInteger(value.length)} emitent selected • ${formatSymbolPreview(value, 8)}`
+                    : "Pilih emitent, semua emitent, Top 300 berbasis OHLCV, atau Liquid only dari IDX30/LQ45/IDX80/KOMPAS100."}
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <FieldShell
+          label={label}
+          active={open || focused}
+          filled={open || focused || value.length > 0}
+          disabled={disabled}
+          error={error ?? undefined}
+          helperText={
+            error
+              ? undefined
+              : helperText ??
+                (isLoadingStocks
+                  ? "Loading emitent universe..."
+                  : `${formatInteger(stocks.length)} emitent available`)
+          }
+          suffix={
+            isLoadingTopStocks || isLoadingLiquidStocks || isLoadingStocks ? (
+              <LoaderCircle className="h-4 w-4 animate-spin" />
+            ) : (
+              <ChevronsUpDown className="h-4 w-4" />
+            )
+          }
+        >
+          <button
+            ref={buttonRef}
+            type="button"
+            disabled={disabled}
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            onClick={() => {
+              setOpen((previousValue) => {
+                const nextOpen = !previousValue;
+                setFocused(nextOpen);
+                return nextOpen;
+              });
+            }}
+            onFocus={() => {
+              setFocused(true);
+            }}
+            onBlur={() => {
+              if (!open) {
+                setFocused(false);
+              }
+            }}
+            className="h-[58px] w-full bg-transparent px-4 pb-2.5 pt-7 text-left text-sm font-semibold text-[color:var(--foreground)] outline-none"
+          >
+            <span
+              className={cn(
+                "block truncate",
+                value.length === 0 && "text-[color:var(--muted-foreground)]",
+              )}
+            >
+              {triggerLabel}
+            </span>
+          </button>
+
+          {open ? (
+            <div className="absolute left-0 top-full z-50 mt-1.5 w-full overflow-hidden rounded-[24px] border border-[color:var(--border-strong)] bg-[color:var(--surface)] p-2 shadow-[0_28px_64px_rgba(9,17,28,0.18)]">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-3">
+                  <Search className="h-4 w-4 text-[color:var(--muted-foreground)]" />
+                  <input
+                    ref={searchRef}
+                    type="text"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value.toUpperCase())}
+                    placeholder="Search stocks"
+                    className="h-11 w-full bg-transparent text-sm font-medium text-[color:var(--foreground)] outline-none placeholder:text-[color:var(--muted-foreground)]"
+                  />
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={selectAllStocks}
+                    disabled={disabled || stocks.length === 0 || isLoadingStocks}
+                  >
+                    All stocks
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void selectTopStocks()}
+                    disabled={disabled || isLoadingTopStocks || isLoadingLiquidStocks}
+                  >
+                    {isLoadingTopStocks ? "Loading Top 300" : "Top 300"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void selectLiquidStocks()}
+                    disabled={disabled || isLoadingLiquidStocks || isLoadingTopStocks}
+                  >
+                    {isLoadingLiquidStocks ? "Loading Liquid" : "Liquid only"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={clearSelection}
+                    disabled={disabled || value.length === 0}
+                  >
+                    Clear
+                  </Button>
+                </div>
+
+                <div className="rounded-[20px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)]">
+                  <div className="flex items-center justify-between border-b border-[color:var(--border)] px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
+                    <span>Stocks</span>
+                    <span>{formatInteger(filteredStocks.length)} visible</span>
+                  </div>
+
+                  <div className="max-h-[320px] overflow-y-auto p-2">
+                    {filteredStocks.length === 0 ? (
+                      <div className="px-3 py-6 text-sm text-[color:var(--muted-foreground)]">
+                        {isLoadingStocks ? "Loading emitent..." : "Tidak ada emitent yang cocok."}
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5 p-1 text-left">
+                        {filteredStocks.map((stock) => {
+                          const isSelected = selectedSet.has(stock.symbol);
+
+                          return (
+                            <button
+                              key={stock.symbol}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              onClick={() => toggleSymbol(stock.symbol)}
+                              className={cn(
+                                "rounded-[12px] border px-3 py-1.5 text-xs font-semibold transition-colors",
+                                isSelected
+                                  ? "border-[color:var(--brand)] bg-[color:var(--brand-strong)] text-white shadow-[0_4px_12px_rgba(39,69,111,0.25)]"
+                                  : "border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--foreground)] hover:border-[color:var(--border-strong)] hover:bg-[color:var(--surface-subtle)]",
+                              )}
+                            >
+                              {stock.symbol}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="px-1 text-xs text-[color:var(--muted-foreground)]">
+                  {value.length > 0
+                    ? `${formatInteger(value.length)} emitent selected • ${formatSymbolPreview(value, 8)}`
+                    : "Pilih emitent, semua emitent, Top 300 berbasis OHLCV, atau Liquid only dari IDX30/LQ45/IDX80/KOMPAS100."}
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </FieldShell>
+      )}
     </div>
   );
 }

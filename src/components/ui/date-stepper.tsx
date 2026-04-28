@@ -177,12 +177,13 @@ export function DateStepper({
         filled
         helperText={helperText ?? ""}
       >
-        <div className="relative flex items-center justify-between overflow-hidden rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--foreground)] transition focus-within:border-[color:var(--border-strong)]">
+        <div className="relative grid grid-cols-[44px_minmax(0,1fr)_44px] items-center overflow-hidden rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--foreground)] transition focus-within:border-[color:var(--border-strong)]">
           <button
             type="button"
             disabled={isMin}
             onClick={() => handleStep(-1)}
-            className="flex h-11 w-11 shrink-0 items-center justify-center text-[color:var(--muted-foreground)] transition hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--foreground)] disabled:pointer-events-none disabled:opacity-50"
+            aria-label="Previous day"
+            className="relative z-10 flex h-11 w-11 shrink-0 items-center justify-center text-[color:var(--muted-foreground)] transition hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--foreground)] disabled:cursor-not-allowed disabled:bg-[color:var(--surface-subtle)] disabled:opacity-50"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -202,7 +203,7 @@ export function DateStepper({
                 setFocused(false);
               }
             }}
-            className="relative flex h-11 flex-1 items-center justify-center border-l border-r border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-10 text-sm font-semibold text-[color:var(--foreground)] transition hover:bg-[color:var(--surface)]"
+            className="relative flex h-11 min-w-0 items-center justify-center border-l border-r border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-10 text-sm font-semibold text-[color:var(--foreground)] transition hover:bg-[color:var(--surface)]"
           >
             <CalendarDays className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[color:var(--muted-foreground)]" />
             <span className="pointer-events-none">{formatDisplay(value)}</span>
@@ -218,7 +219,8 @@ export function DateStepper({
             type="button"
             disabled={isMax}
             onClick={() => handleStep(1)}
-            className="flex h-11 w-11 shrink-0 items-center justify-center text-[color:var(--muted-foreground)] transition hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--foreground)] disabled:pointer-events-none disabled:opacity-50"
+            aria-label="Next day"
+            className="relative z-10 flex h-11 w-11 shrink-0 items-center justify-center text-[color:var(--muted-foreground)] transition hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--foreground)] disabled:cursor-not-allowed disabled:bg-[color:var(--surface-subtle)] disabled:opacity-50"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -227,8 +229,8 @@ export function DateStepper({
         {open ? (
           <div className="absolute left-0 top-full z-50 mt-1.5 w-full overflow-hidden rounded-[24px] border border-[color:var(--border-strong)] bg-[color:var(--surface)] shadow-[0_30px_62px_rgba(9,17,28,0.2)]">
             <div className="p-4">
-              <div className="flex items-center justify-between px-1">
-                <div className="flex items-center gap-2 text-sm font-semibold text-[color:var(--foreground)]">
+              <div className="flex items-center justify-between gap-3 px-1">
+                <div className="grid min-w-0 grid-cols-[32px_minmax(0,1fr)_32px] items-center gap-2 text-sm font-semibold text-[color:var(--foreground)]">
                   <button
                     type="button"
                     onClick={() =>
@@ -236,12 +238,15 @@ export function DateStepper({
                         new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1),
                       )
                     }
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-[color:var(--muted-foreground)] transition-colors hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--foreground)]"
+                    aria-label="Previous month"
+                    className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[color:var(--muted-foreground)] transition-colors hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--foreground)]"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
-                  <span>{MONTHS[currentMonth.getMonth()]}</span>
-                  <span>{currentMonth.getFullYear()}</span>
+                  <div className="min-w-0 text-center">
+                    <span>{MONTHS[currentMonth.getMonth()]}</span>
+                    <span className="ml-1">{currentMonth.getFullYear()}</span>
+                  </div>
                   <button
                     type="button"
                     onClick={() =>
@@ -249,7 +254,8 @@ export function DateStepper({
                         new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1),
                       )
                     }
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-[color:var(--muted-foreground)] transition-colors hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--foreground)]"
+                    aria-label="Next month"
+                    className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[color:var(--muted-foreground)] transition-colors hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--foreground)]"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>
@@ -262,7 +268,7 @@ export function DateStepper({
                     setFocused(false);
                     buttonRef.current?.focus();
                   }}
-                  className="text-xs font-semibold text-[color:var(--muted-foreground)] transition-colors hover:text-[color:var(--foreground)]"
+                  className="relative z-10 shrink-0 text-xs font-semibold text-[color:var(--muted-foreground)] transition-colors hover:text-[color:var(--foreground)]"
                 >
                   Close
                 </button>

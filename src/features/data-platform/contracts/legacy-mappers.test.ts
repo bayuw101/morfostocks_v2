@@ -180,6 +180,7 @@ describe("legacy data mappers", () => {
         profile_date: null,
       },
     ]);
+    expect(mapped.sessionDaily).toEqual([]);
   });
 
   it("prefers adaptive zone broker details over static tier-to-zone fallback", () => {
@@ -283,5 +284,59 @@ describe("legacy data mappers", () => {
         liquidity_band: "ILLIQUID",
       }),
     ]);
+  });
+
+  it("maps optional session-scoped trade flow variants into dedicated ClickHouse rows", () => {
+    const mapped = mapLegacyTradeFlowToClickHouse({
+      stockSymbol: "bbca",
+      date: "2026-03-16",
+      tiers: {},
+      summary: {
+        total_aggressive_buy_lot: 0,
+        total_aggressive_buy_value: 0,
+        total_aggressive_sell_lot: 0,
+        total_aggressive_sell_value: 0,
+        total_passive_buy_lot: 0,
+        total_passive_buy_value: 0,
+        total_passive_sell_lot: 0,
+        total_passive_sell_value: 0,
+      },
+      sessionScopes: {
+        core: {
+          tiers: {},
+          summary: {
+            total_aggressive_buy_lot: 0,
+            total_aggressive_buy_value: 0,
+            total_aggressive_sell_lot: 0,
+            total_aggressive_sell_value: 0,
+            total_passive_buy_lot: 0,
+            total_passive_buy_value: 0,
+            total_passive_sell_lot: 0,
+            total_passive_sell_value: 0,
+          },
+        },
+        closing: {
+          tiers: {},
+          summary: {
+            total_aggressive_buy_lot: 0,
+            total_aggressive_buy_value: 0,
+            total_aggressive_sell_lot: 0,
+            total_aggressive_sell_value: 0,
+            total_passive_buy_lot: 0,
+            total_passive_buy_value: 0,
+            total_passive_sell_lot: 0,
+            total_passive_sell_value: 0,
+          },
+        },
+      },
+    });
+
+    expect(mapped.sessionDaily).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ session_scope: "core" }),
+        expect.objectContaining({ session_scope: "closing" }),
+      ]),
+    );
+    expect(mapped.sessionZones).toHaveLength(6);
   });
 });

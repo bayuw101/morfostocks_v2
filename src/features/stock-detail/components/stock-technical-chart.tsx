@@ -17,7 +17,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { MiniTabs, MiniTabsList, MiniTabsTrigger } from "@/components/ui/mini-tabs";
-import { formatCompactNumber, formatPrice, formatShortDateLabel } from "@/features/stock-detail/formatters";
+import {
+  formatCompactNumber,
+  formatPrice,
+  formatShortDateLabel,
+  formatSignedPercentage,
+} from "@/features/stock-detail/formatters";
 import {
   calculateBBSeries,
   calculateDynamicLevels,
@@ -41,6 +46,8 @@ type StockTechnicalChartProps = {
 type ChartDataPoint = StockDetailOhlcBar & {
   candle_wick: [number, number];
   candle_body: [number, number];
+  day_change_percentage: number | null;
+  is_flat_candle: boolean;
   ema20: number | null;
   ema200: number | null;
   bb_upper: number | null;
@@ -56,15 +63,11 @@ type ChartDataPoint = StockDetailOhlcBar & {
   broker_support: number | null;
 };
 
-type AxisLevelLabel = {
-  key: string;
-  text: string;
-  color: string;
-  top: number;
-};
-
 const CHART_MARGIN_TOP = 10;
 const CHART_MARGIN_BOTTOM = 0;
+const FLAT_CANDLE_FILL = "#94a3b8";
+const BULLISH_CANDLE_FILL = "#22c55e";
+const BEARISH_CANDLE_FILL = "#ef4444";
 
 function getPriceTickSize(price: number) {
   if (price < 200) {
@@ -107,6 +110,44 @@ const CustomRefLabel = (props: {
   );
 };
 
+function isFlatCandle(open: number, close: number) {
+  return Math.abs(open - close) < Number.EPSILON;
+}
+
+function getCandleFill(candle: Pick<ChartDataPoint, "open" | "close" | "is_flat_candle">) {
+  if (candle.is_flat_candle) {
+    return FLAT_CANDLE_FILL;
+  }
+
+  return candle.close > candle.open ? BULLISH_CANDLE_FILL : BEARISH_CANDLE_FILL;
+}
+
+function CandleBodyShape(props: {
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  fill?: string;
+  payload?: ChartDataPoint;
+}) {
+  const { x = 0, y = 0, width = 0, height = 0, fill, payload } = props;
+
+  if (!payload) {
+    return null;
+  }
+
+  if (payload.is_flat_candle) {
+    const dashHeight = 2;
+    const dashWidth = Math.max(width - 2, 6);
+    const dashX = x + (width - dashWidth) / 2;
+    const dashY = y + height / 2 - dashHeight / 2;
+
+    return <rect x={dashX} y={dashY} width={dashWidth} height={dashHeight} rx={1} fill={FLAT_CANDLE_FILL} />;
+  }
+
+  return <rect x={x} y={y} width={width} height={height} rx={1} fill={fill} />;
+}
+
 function ChartTooltip({
   active,
   payload,
@@ -125,6 +166,16 @@ function ChartTooltip({
     return null;
   }
 
+  const dayChangeValue = candle.day_change_percentage;
+  const hasDayChange =
+    dayChangeValue !== null &&
+    dayChangeValue !== undefined &&
+    !Number.isNaN(dayChangeValue);
+  const showNeutralDayChange = hasDayChange && Math.abs(dayChangeValue) < Number.EPSILON;
+  const dayChangeLabel = !hasDayChange || showNeutralDayChange
+    ? "-"
+    : formatSignedPercentage(dayChangeValue, 2);
+
   return (
     <div className="min-w-[168px] rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] px-3 py-3 shadow-[0_18px_40px_rgba(12,23,41,0.18)]">
       <p className="border-b border-[color:var(--border)] pb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
@@ -139,6 +190,19 @@ function ChartTooltip({
         <span className="text-right font-mono">{formatPrice(candle.low)}</span>
         <span className="text-[color:var(--muted-foreground)]">Close</span>
         <span className="text-right font-mono">{formatPrice(candle.close)}</span>
+        <span className="text-[color:var(--muted-foreground)]">Day %</span>
+        <span
+          className={cn(
+            "text-right font-mono font-semibold",
+            hasDayChange && !showNeutralDayChange
+              ? dayChangeValue >= 0
+                ? "text-emerald-600"
+                : "text-rose-600"
+              : "",
+          )}
+        >
+          {dayChangeLabel}
+        </span>
         <span className="text-[color:var(--muted-foreground)]">Volume</span>
         <span className="text-right font-mono">{formatCompactNumber(candle.volume)}</span>
         <span className="text-[color:var(--muted-foreground)]">Foreign</span>
@@ -175,7 +239,6 @@ export function StockTechnicalChart({
   const hoverPriceLabelRef = React.useRef<HTMLDivElement | null>(null);
   const [timeframe, setTimeframe] = React.useState("150");
   const [showRsi, setShowRsi] = React.useState(false);
-  const [showMacd, setShowMacd] = React.useState(false);
   const [showEma, setShowEma] = React.useState(false);
   const visibleWindow = React.useMemo(() => {
     const days = Number.parseInt(timeframe, 10);
@@ -281,15 +344,24 @@ export function StockTechnicalChart({
 
     return filteredData.map((candle, offset) => {
       const absoluteIndex = startIndex + offset;
+      const previousClose =
+        absoluteIndex > 0 ? data[absoluteIndex - 1]?.close ?? null : null;
       const bodyMin = Math.min(candle.open, candle.close);
       const rawBodyMax = Math.max(candle.open, candle.close);
+      const flatCandle = isFlatCandle(candle.open, candle.close);
       const bodyMax =
-        bodyMin === rawBodyMax ? rawBodyMax + Math.max(1, bodyMin * 0.002) : rawBodyMax;
+        flatCandle ? rawBodyMax : bodyMin === rawBodyMax ? rawBodyMax + Math.max(1, bodyMin * 0.002) : rawBodyMax;
+      const dayChangePercentage =
+        previousClose !== null && previousClose > 0
+          ? ((candle.close - previousClose) / previousClose) * 100
+          : null;
 
       return {
         ...candle,
         candle_wick: [candle.low, candle.high],
         candle_body: [bodyMin, bodyMax],
+        day_change_percentage: dayChangePercentage,
+        is_flat_candle: flatCandle,
         ema20: ema20[absoluteIndex] ?? null,
         ema200: ema200[absoluteIndex] ?? null,
         bb_upper: bb.upper[absoluteIndex] ?? null,
@@ -308,6 +380,7 @@ export function StockTechnicalChart({
   }, [
     brokerCumulativeMap,
     brokerSupportMap,
+    data,
     filteredData,
     indicatorSeries,
     overlayValueMap,
@@ -357,6 +430,9 @@ export function StockTechnicalChart({
     ? chartData.at(-1)?.broker_support ?? null
     : null;
   const latestOverlayValue = chartData.at(-1)?.overlay_value ?? null;
+  const chartGridRows = showRsi
+    ? "minmax(0,5fr) minmax(0,1.8fr) minmax(0,1.8fr) minmax(0,1.8fr)"
+    : "minmax(0,6fr) minmax(0,2fr) minmax(0,2fr)";
 
   function hideHoverIndicator() {
     if (hoverLineRef.current) {
@@ -399,72 +475,73 @@ export function StockTechnicalChart({
   }
 
   return (
-    <div className="space-y-4">
-      <Panel className="overflow-hidden">
-        <div className="border-b border-[color:var(--border)] px-5 py-4">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="space-y-1">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-                Price History
-              </p>
-              <p className="text-sm text-[color:var(--muted-foreground)]">
-                Phase 1 port dari technical page lama, kini memakai data V2.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant={showRsi ? "primary" : "secondary"}
-                size="sm"
-                onClick={() => setShowRsi((current) => !current)}
-              >
-                RSI
-              </Button>
-              <Button
-                variant={showMacd ? "primary" : "secondary"}
-                size="sm"
-                onClick={() => setShowMacd((current) => !current)}
-              >
-                MACD
-              </Button>
-              <Button
-                variant={showEma ? "primary" : "secondary"}
-                size="sm"
-                onClick={() => setShowEma((current) => !current)}
-              >
-                EMA
-              </Button>
-              <button
-                type="button"
-                onClick={() => onForeignOverlayChange(!showForeignOverlay)}
-                className={cn(
-                  "ml-2 flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold uppercase tracking-wider transition-all",
-                  showForeignOverlay
-                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500 ring-1 ring-inset ring-emerald-500/20"
-                    : "border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--muted-foreground)] hover:border-[color:var(--border-strong)] hover:text-[color:var(--foreground)]"
-                )}
-              >
-                <div className={cn("h-1.5 w-1.5 rounded-full", showForeignOverlay ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,1)]" : "bg-[color:var(--border-strong)]")} />
-                Foreign Accum
-              </button>
-            </div>
+    <Panel className="flex h-full flex-col overflow-hidden">
+      <div className="border-b border-[color:var(--border)] px-5 py-4">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-1">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
+              Price Chart
+            </p>
+            <p className="text-sm text-[color:var(--muted-foreground)]">
+              Fokus pada struktur harga, support, resistance, dan overlay broker.
+            </p>
           </div>
-          <div className="mt-4">
-            <MiniTabs value={timeframe} defaultValue="150" onValueChange={setTimeframe}>
-              <MiniTabsList>
-                {["20", "40", "60", "100", "150", "200"].map((value) => (
-                  <MiniTabsTrigger key={value} value={value}>
-                    {value}D
-                  </MiniTabsTrigger>
-                ))}
-              </MiniTabsList>
-            </MiniTabs>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant={showRsi ? "primary" : "secondary"}
+              size="sm"
+              onClick={() => setShowRsi((current) => !current)}
+            >
+              RSI
+            </Button>
+            <Button
+              variant={showEma ? "primary" : "secondary"}
+              size="sm"
+              onClick={() => setShowEma((current) => !current)}
+            >
+              EMA
+            </Button>
+            <button
+              type="button"
+              onClick={() => onForeignOverlayChange(!showForeignOverlay)}
+              className={cn(
+                "flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold uppercase tracking-wider transition-all",
+                showForeignOverlay
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500 ring-1 ring-inset ring-emerald-500/20"
+                  : "border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--muted-foreground)] hover:border-[color:var(--border-strong)] hover:text-[color:var(--foreground)]"
+              )}
+            >
+              <div className={cn("h-1.5 w-1.5 rounded-full", showForeignOverlay ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,1)]" : "bg-[color:var(--border-strong)]")} />
+              Foreign Accum
+            </button>
           </div>
         </div>
+        <div className="mt-4">
+          <MiniTabs value={timeframe} defaultValue="150" onValueChange={setTimeframe}>
+            <MiniTabsList>
+              {["20", "40", "60", "100", "150", "200"].map((value) => (
+                <MiniTabsTrigger key={value} value={value}>
+                  {value}D
+                </MiniTabsTrigger>
+              ))}
+            </MiniTabsList>
+          </MiniTabs>
+        </div>
+      </div>
 
-        <div className="relative h-[540px] p-2">
+      <div
+        className="grid h-full min-h-0 gap-2 p-2"
+        style={{ gridTemplateRows: chartGridRows }}
+      >
+        <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)]/35">
+          <div className="border-b border-[color:var(--border)] px-4 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
+              Price
+            </p>
+          </div>
           <div
             ref={priceChartPaneRef}
-            className="relative h-full w-full min-h-0 min-w-0"
+            className="relative min-h-0 w-full"
             onMouseMove={handlePriceChartMouseMove}
             onMouseLeave={hideHoverIndicator}
           >
@@ -488,7 +565,7 @@ export function StockTechnicalChart({
                   tick={{ fontSize: 10 }}
                   tickFormatter={(value) => formatPrice(Number(value))}
                   width={72}
-                  axisLine={{ stroke: 'rgba(148, 163, 184, 0.2)' }}
+                  axisLine={{ stroke: "rgba(148, 163, 184, 0.2)" }}
                 />
                 <YAxis
                   yAxisId="broker"
@@ -592,15 +669,15 @@ export function StockTechnicalChart({
                   {chartData.map((entry, index) => (
                     <Cell
                       key={`wick-${entry.date}-${index}`}
-                      fill={entry.close >= entry.open ? "#22c55e" : "#ef4444"}
+                      fill={getCandleFill(entry)}
                     />
                   ))}
                 </Bar>
-                <Bar yAxisId="price" dataKey="candle_body" fill="transparent" isAnimationActive={false}>
+                <Bar yAxisId="price" dataKey="candle_body" fill="transparent" shape={<CandleBodyShape />} isAnimationActive={false}>
                   {chartData.map((entry, index) => (
                     <Cell
                       key={`body-${entry.date}-${index}`}
-                      fill={entry.close >= entry.open ? "#22c55e" : "#ef4444"}
+                      fill={getCandleFill(entry)}
                     />
                   ))}
                 </Bar>
@@ -608,17 +685,15 @@ export function StockTechnicalChart({
             </ResponsiveContainer>
           </div>
         </div>
-      </Panel>
 
-      <Panel className="overflow-hidden">
-        <div className="border-b border-[color:var(--border)] px-4 py-3">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-            Volume
-          </p>
-        </div>
-        <div className="h-[120px] p-1">
+        <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)]/35">
+          <div className="border-b border-[color:var(--border)] px-4 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
+              Volume
+            </p>
+          </div>
           <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
-            <ComposedChart data={chartData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
+            <ComposedChart data={chartData} margin={{ top: 6, right: 10, left: 0, bottom: 0 }}>
               <XAxis dataKey="date" hide />
               <YAxis
                 orientation="right"
@@ -639,19 +714,23 @@ export function StockTechnicalChart({
             </ComposedChart>
           </ResponsiveContainer>
         </div>
-      </Panel>
 
-      <Panel className="overflow-hidden">
-        <div className="border-b border-[color:var(--border)] px-4 py-3">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-            Net Foreign Flow
-          </p>
-        </div>
-        <div className="h-[120px] p-1">
+        <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)]/35">
+          <div className="border-b border-[color:var(--border)] px-4 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
+              Net Foreign Flow
+            </p>
+          </div>
           <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
-            <ComposedChart data={chartData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
+            <ComposedChart data={chartData} margin={{ top: 6, right: 10, left: 0, bottom: showRsi ? 0 : 12 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.12} />
-              <XAxis dataKey="date" hide />
+              <XAxis
+                dataKey="date"
+                hide={showRsi}
+                tick={{ fontSize: 10 }}
+                tickFormatter={(value) => formatShortDateLabel(value)}
+                minTickGap={28}
+              />
               <YAxis
                 orientation="right"
                 tick={{ fontSize: 10 }}
@@ -671,20 +750,23 @@ export function StockTechnicalChart({
             </ComposedChart>
           </ResponsiveContainer>
         </div>
-      </Panel>
 
-      {showRsi ? (
-        <Panel className="overflow-hidden">
-          <div className="border-b border-[color:var(--border)] px-4 py-3">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-              RSI
-            </p>
-          </div>
-          <div className="h-[140px] p-1">
+        {showRsi ? (
+          <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)]/35">
+            <div className="border-b border-[color:var(--border)] px-4 py-2">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
+                RSI
+              </p>
+            </div>
             <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
-              <ComposedChart data={chartData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
+              <ComposedChart data={chartData} margin={{ top: 6, right: 10, left: 0, bottom: 12 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.12} />
-                <XAxis dataKey="date" hide />
+                <XAxis
+                  dataKey="date"
+                  tick={{ fontSize: 10 }}
+                  tickFormatter={(value) => formatShortDateLabel(value)}
+                  minTickGap={28}
+                />
                 <YAxis orientation="right" domain={[0, 100]} ticks={[30, 50, 70]} width={48} />
                 <Tooltip content={<ChartTooltip />} />
                 <ReferenceLine y={70} stroke="#ef4444" strokeDasharray="3 3" />
@@ -693,37 +775,8 @@ export function StockTechnicalChart({
               </ComposedChart>
             </ResponsiveContainer>
           </div>
-        </Panel>
-      ) : null}
-
-      {showMacd ? (
-        <Panel className="overflow-hidden">
-          <div className="border-b border-[color:var(--border)] px-4 py-3">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-              MACD
-            </p>
-          </div>
-          <div className="h-[170px] p-1">
-            <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
-              <ComposedChart data={chartData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.12} />
-                <XAxis
-                  dataKey="date"
-                  tick={{ fontSize: 10 }}
-                  tickFormatter={(value) => formatShortDateLabel(value)}
-                  minTickGap={24}
-                />
-                <YAxis orientation="right" width={56} tick={{ fontSize: 10 }} />
-                <Tooltip content={<ChartTooltip />} />
-                <ReferenceLine y={0} stroke="#94a3b8" />
-                <Bar dataKey="macd_hist" fill="#94a3b8" barSize={3} isAnimationActive={false} />
-                <Line type="monotone" dataKey="macd" stroke="#2563eb" dot={false} strokeWidth={1.5} isAnimationActive={false} />
-                <Line type="monotone" dataKey="macd_signal" stroke="#f59e0b" dot={false} strokeWidth={1.5} isAnimationActive={false} />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-        </Panel>
-      ) : null}
-    </div>
+        ) : null}
+      </div>
+    </Panel>
   );
 }

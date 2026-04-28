@@ -7,6 +7,7 @@ import {
   estimateTransactionLotSharePercentage,
   type OwnershipShareBase,
 } from "@/features/brokerflow/ownership-estimator";
+import { resolveBrokerflowFrequencySignal } from "@/features/brokerflow/frequency-direction";
 import type {
   BrokerflowDirection,
   BrokerflowMatrixResponse,
@@ -247,6 +248,7 @@ export async function GET(request: Request) {
             to,
             investorScope,
             groupByStock,
+            brokerCodes,
             stockSymbols: groupByStock
               ? rankedRows.map((row) => row.stock_symbol)
               : undefined,
@@ -331,6 +333,7 @@ export async function GET(request: Request) {
             to,
             investorScope,
             groupByStock,
+            brokerCodes,
             stockSymbols: groupByStock
               ? rankedRows.map((row) => row.stock_symbol)
               : undefined,
@@ -371,9 +374,28 @@ export async function GET(request: Request) {
         })
       : Promise.resolve([]),
   ]);
+  const stockDailySignalRows =
+    stockSymbolsForLookup.length > 0
+      ? await repositories.brokerFlowRead.getMatrixRowsForSelection({
+          from,
+          to,
+          investorScope,
+          groupByStock: true,
+          stockSymbols: stockSymbolsForLookup,
+        })
+      : [];
 
   const dailyPriceChangeMap = new Map(
     dailyPriceChanges.map((row) => [`${row.stock_symbol}:${row.trading_date}`, row.change_percentage]),
+  );
+  const stockFrequencySignalMap = new Map(
+    stockDailySignalRows.map((row) => [
+      `${row.stock_symbol}:${row.trade_date}`,
+      resolveBrokerflowFrequencySignal({
+        buyFrequency: row.daily_buy_frequency,
+        sellFrequency: row.daily_sell_frequency,
+      }),
+    ]),
   );
   const dailyLotVolumes = await repositories.ohlcRead.getDailyLotVolumes({
     symbols: stockSymbolsForLookup,
@@ -414,6 +436,8 @@ export async function GET(request: Request) {
     );
     const priceChangePercentage =
       dailyPriceChangeMap.get(`${point.stock_symbol}:${point.trade_date}`) ?? null;
+    const frequencySignal =
+      stockFrequencySignalMap.get(`${point.stock_symbol}:${point.trade_date}`) ?? null;
 
     if (!existing) {
       rowMap.set(rowKey, {
@@ -434,6 +458,8 @@ export async function GET(request: Request) {
             accumulationOwnershipPercentage: null,
             transactionLotSharePercentage,
             priceChangePercentage,
+            frequencyDirection: frequencySignal?.direction ?? null,
+            frequencyStrength: frequencySignal?.strength ?? null,
           },
         },
         __dailyNetLots: new Map([[point.trade_date, point.daily_net_lot]]),
@@ -448,6 +474,8 @@ export async function GET(request: Request) {
       accumulationOwnershipPercentage: null,
       transactionLotSharePercentage,
       priceChangePercentage,
+      frequencyDirection: frequencySignal?.direction ?? null,
+      frequencyStrength: frequencySignal?.strength ?? null,
     };
   }
 
@@ -472,9 +500,12 @@ export async function GET(request: Request) {
         ownershipBaseShares,
       );
       const existingCell = row.dates[date];
+      const frequencySignal = stockFrequencySignalMap.get(`${row.stockSymbol}:${date}`) ?? null;
 
       if (existingCell) {
         existingCell.accumulationOwnershipPercentage = accumulationOwnershipPercentage;
+        existingCell.frequencyDirection = frequencySignal?.direction ?? null;
+        existingCell.frequencyStrength = frequencySignal?.strength ?? null;
         return;
       }
 
@@ -485,12 +516,18 @@ export async function GET(request: Request) {
         transactionLotSharePercentage: null,
         priceChangePercentage:
           dailyPriceChangeMap.get(`${row.stockSymbol}:${date}`) ?? null,
+        frequencyDirection: frequencySignal?.direction ?? null,
+        frequencyStrength: frequencySignal?.strength ?? null,
       };
     });
   }
 
   const rows: BrokerflowMatrixRow[] = Array.from(rowMap.values())
-    .map(({ __dailyNetLots, ...row }) => row)
+    .map((row) => {
+      const { __dailyNetLots, ...nextRow } = row;
+      void __dailyNetLots;
+      return nextRow;
+    })
     .sort((left, right) => {
       if (sortMetric === "ownership") {
         const ownershipDifference =

@@ -529,11 +529,11 @@ export function NetPressureWorkspace() {
               onToggleMark={toggleMark}
             />
 
-            <div className="flex-1 min-w-0 grid grid-cols-2 grid-rows-2 gap-3 min-h-0">
+            <div className="flex-1 min-w-0 grid grid-cols-2 grid-rows-2 gap-3 min-h-0 h-full">
               <RankingTable title="1M" color="emerald" icon={<Clock3 className="h-3.5 w-3.5" />} rows={stats1m} showValue={showValue} symbolColors={symbolColors} linerMap={linerMap} previousCloseMap={previousCloseMap} markedSymbols={markedSymbols} onToggleMark={toggleMark} />
+              <RankingTable title="Session" color="blue" icon={<Activity className="h-3.5 w-3.5" />} rows={statsSession} showDuration showValue={showValue} symbolColors={symbolColors} linerMap={linerMap} previousCloseMap={previousCloseMap} markedSymbols={markedSymbols} onToggleMark={toggleMark} />
               <RankingTable title="5M" color="emerald" icon={<Clock3 className="h-3.5 w-3.5" />} rows={stats5m} showValue={showValue} symbolColors={symbolColors} linerMap={linerMap} previousCloseMap={previousCloseMap} markedSymbols={markedSymbols} onToggleMark={toggleMark} />
               <RankingTable title="15M" color="emerald" icon={<Clock3 className="h-3.5 w-3.5" />} rows={stats15m} showValue={showValue} symbolColors={symbolColors} linerMap={linerMap} previousCloseMap={previousCloseMap} markedSymbols={markedSymbols} onToggleMark={toggleMark} />
-              <RankingTable title="Session" color="blue" icon={<Activity className="h-3.5 w-3.5" />} rows={statsSession} showDuration showValue={showValue} symbolColors={symbolColors} linerMap={linerMap} previousCloseMap={previousCloseMap} markedSymbols={markedSymbols} onToggleMark={toggleMark} />
             </div>
           </div>
           {showRunningTrades && (

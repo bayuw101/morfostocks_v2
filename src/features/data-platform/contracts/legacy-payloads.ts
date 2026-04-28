@@ -40,6 +40,8 @@ export type LegacyTierAggregated = {
   net_direction?: "BUY" | "SELL" | "NEUTRAL";
 };
 
+export type LegacyTradeFlowSessionScope = "core" | "closing" | "full_day";
+
 export type LegacyZoneAggregated = {
   tiers?: string[];
   aggressive_buy_frequency?: number;
@@ -62,43 +64,57 @@ export type LegacyZoneAggregated = {
   passive_sell_details?: LegacyTierBrokerDetail[];
 };
 
+export type LegacyTradeFlowZones = {
+  bigplayer: LegacyZoneAggregated;
+  transition: LegacyZoneAggregated;
+  retail: LegacyZoneAggregated;
+};
+
+export type LegacyTradeFlowSummary = {
+  total_aggressive_buy_lot: number;
+  total_aggressive_buy_value: number;
+  total_aggressive_sell_lot: number;
+  total_aggressive_sell_value: number;
+  total_passive_buy_lot: number;
+  total_passive_buy_value: number;
+  total_passive_sell_lot: number;
+  total_passive_sell_value: number;
+  total_net_value?: number;
+  total_net_lot?: number;
+  bigplayer_net_value?: number;
+  bigplayer_net_lot?: number;
+  retail_net_value?: number;
+  retail_net_lot?: number;
+  bigplayer_share_pct?: number;
+  retail_share_pct?: number;
+  bigplayer_vs_retail_direction?: "ACCUM" | "DIST" | "NEUTRAL";
+};
+
+export type LegacyTradeFlowMeta = {
+  total_sequences: number;
+  total_buy_sequences: number;
+  total_sell_sequences: number;
+  generated_at: string;
+  zone_model?: string;
+  liquidity_band?: string;
+  profile_date?: string | null;
+};
+
+export type LegacyTradeFlowSessionPayload = {
+  tiers: Record<string, LegacyTierAggregated>;
+  zones?: LegacyTradeFlowZones;
+  summary: LegacyTradeFlowSummary;
+  meta?: LegacyTradeFlowMeta;
+};
+
 export type LegacyTradeFlowPayload = {
   stockSymbol: string;
   date: Date | string;
   tiers: Record<string, LegacyTierAggregated>;
-  zones?: {
-    bigplayer: LegacyZoneAggregated;
-    transition: LegacyZoneAggregated;
-    retail: LegacyZoneAggregated;
-  };
-  summary: {
-    total_aggressive_buy_lot: number;
-    total_aggressive_buy_value: number;
-    total_aggressive_sell_lot: number;
-    total_aggressive_sell_value: number;
-    total_passive_buy_lot: number;
-    total_passive_buy_value: number;
-    total_passive_sell_lot: number;
-    total_passive_sell_value: number;
-    total_net_value?: number;
-    total_net_lot?: number;
-    bigplayer_net_value?: number;
-    bigplayer_net_lot?: number;
-    retail_net_value?: number;
-    retail_net_lot?: number;
-    bigplayer_share_pct?: number;
-    retail_share_pct?: number;
-    bigplayer_vs_retail_direction?: "ACCUM" | "DIST" | "NEUTRAL";
-  };
-  meta?: {
-    total_sequences: number;
-    total_buy_sequences: number;
-    total_sell_sequences: number;
-    generated_at: string;
-    zone_model?: string;
-    liquidity_band?: string;
-    profile_date?: string | null;
-  };
+  zones?: LegacyTradeFlowZones;
+  summary: LegacyTradeFlowSummary;
+  meta?: LegacyTradeFlowMeta;
+  sessionScopes?: Partial<Record<LegacyTradeFlowSessionScope, LegacyTradeFlowSessionPayload>>;
 };
 
 export type PostgresOhlcWrite = {
@@ -219,4 +235,24 @@ export type ClickHouseTradeFlowZoneBrokerWrite = {
   zone_model: string;
   liquidity_band: string;
   profile_date: string | null;
+};
+
+export type ClickHouseTradeFlowSessionDailyWrite = ClickHouseTradeFlowDailyWrite & {
+  session_scope: LegacyTradeFlowSessionScope;
+};
+
+export type ClickHouseTradeFlowSessionTierWrite = ClickHouseTradeFlowTierWrite & {
+  session_scope: LegacyTradeFlowSessionScope;
+};
+
+export type ClickHouseTradeFlowSessionZoneWrite = ClickHouseTradeFlowZoneWrite & {
+  session_scope: LegacyTradeFlowSessionScope;
+};
+
+export type ClickHouseTradeFlowSessionTierBrokerWrite = ClickHouseTradeFlowTierBrokerWrite & {
+  session_scope: LegacyTradeFlowSessionScope;
+};
+
+export type ClickHouseTradeFlowSessionZoneBrokerWrite = ClickHouseTradeFlowZoneBrokerWrite & {
+  session_scope: LegacyTradeFlowSessionScope;
 };

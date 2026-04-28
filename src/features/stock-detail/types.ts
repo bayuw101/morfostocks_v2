@@ -15,6 +15,8 @@ export type StockDetailBrokerHistoryDay = {
   brokerLots: Record<string, number>;
   totalNetValue: number;
   totalNetLot: number;
+  totalBuyFrequency: number;
+  totalSellFrequency: number;
 };
 
 export type StockDetailFundamentalMetric = {

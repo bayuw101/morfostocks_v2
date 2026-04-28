@@ -5,7 +5,8 @@ export const dynamic = "force-dynamic";
 export default function NetPressurePage() {
   return (
     <>
-      <style dangerouslySetInnerHTML={{ __html: `
+      <style dangerouslySetInnerHTML={{
+        __html: `
         .main-container { overflow: hidden !important; }
         .main-container > div { padding: 0 !important; height: 100% !important; margin: 0 !important; }
       `}} />

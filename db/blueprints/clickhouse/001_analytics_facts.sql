@@ -173,6 +173,161 @@ PARTITION BY toYYYYMM(trade_date)
 ORDER BY (trade_date, stock_symbol, zone, side_scope, action, broker_code)
 SETTINGS index_granularity = 8192;
 
+CREATE TABLE IF NOT EXISTS analytics.trade_flow_session_daily
+(
+    trade_date Date,
+    stock_symbol LowCardinality(String),
+    session_scope LowCardinality(String),
+    aggressive_buy_frequency UInt32 DEFAULT 0,
+    aggressive_buy_lot UInt64 DEFAULT 0,
+    aggressive_buy_value UInt64 DEFAULT 0,
+    aggressive_sell_frequency UInt32 DEFAULT 0,
+    aggressive_sell_lot UInt64 DEFAULT 0,
+    aggressive_sell_value UInt64 DEFAULT 0,
+    passive_buy_frequency UInt32 DEFAULT 0,
+    passive_buy_lot UInt64 DEFAULT 0,
+    passive_buy_value UInt64 DEFAULT 0,
+    passive_sell_frequency UInt32 DEFAULT 0,
+    passive_sell_lot UInt64 DEFAULT 0,
+    passive_sell_value UInt64 DEFAULT 0,
+    total_net_value Int64 DEFAULT 0,
+    total_net_lot Int64 DEFAULT 0,
+    bigplayer_net_value Int64 DEFAULT 0,
+    bigplayer_net_lot Int64 DEFAULT 0,
+    retail_net_value Int64 DEFAULT 0,
+    retail_net_lot Int64 DEFAULT 0,
+    bigplayer_share_pct Float32 DEFAULT 0,
+    retail_share_pct Float32 DEFAULT 0,
+    bigplayer_vs_retail_direction Enum8('ACCUM' = 1, 'DIST' = 2, 'NEUTRAL' = 3) DEFAULT 'NEUTRAL',
+    total_sequences UInt32 DEFAULT 0,
+    total_buy_sequences UInt32 DEFAULT 0,
+    total_sell_sequences UInt32 DEFAULT 0,
+    zone_model LowCardinality(String) DEFAULT 'absolute_tier_v1',
+    liquidity_band LowCardinality(String) DEFAULT 'UNCLASSIFIED',
+    profile_date Nullable(Date),
+    generated_at Nullable(DateTime64(3, 'UTC')),
+    source String DEFAULT 'stockbit',
+    run_id UUID,
+    ingested_at DateTime64(3, 'UTC') DEFAULT now64(3),
+    version UInt64 DEFAULT toUnixTimestamp64Milli(now64(3))
+)
+ENGINE = ReplacingMergeTree(version)
+PARTITION BY toYYYYMM(trade_date)
+ORDER BY (trade_date, stock_symbol, session_scope)
+SETTINGS index_granularity = 8192;
+
+CREATE TABLE IF NOT EXISTS analytics.trade_flow_session_tier_daily
+(
+    trade_date Date,
+    stock_symbol LowCardinality(String),
+    session_scope LowCardinality(String),
+    tier UInt8,
+    aggressive_buy_frequency UInt32 DEFAULT 0,
+    aggressive_buy_lot UInt64 DEFAULT 0,
+    aggressive_buy_value UInt64 DEFAULT 0,
+    aggressive_sell_frequency UInt32 DEFAULT 0,
+    aggressive_sell_lot UInt64 DEFAULT 0,
+    aggressive_sell_value UInt64 DEFAULT 0,
+    passive_buy_frequency UInt32 DEFAULT 0,
+    passive_buy_lot UInt64 DEFAULT 0,
+    passive_buy_value UInt64 DEFAULT 0,
+    passive_sell_frequency UInt32 DEFAULT 0,
+    passive_sell_lot UInt64 DEFAULT 0,
+    passive_sell_value UInt64 DEFAULT 0,
+    net_value Int64 DEFAULT 0,
+    net_lot Int64 DEFAULT 0,
+    net_direction Enum8('BUY' = 1, 'SELL' = 2, 'NEUTRAL' = 3) DEFAULT 'NEUTRAL',
+    source String DEFAULT 'stockbit',
+    run_id UUID,
+    ingested_at DateTime64(3, 'UTC') DEFAULT now64(3),
+    version UInt64 DEFAULT toUnixTimestamp64Milli(now64(3))
+)
+ENGINE = ReplacingMergeTree(version)
+PARTITION BY toYYYYMM(trade_date)
+ORDER BY (trade_date, stock_symbol, session_scope, tier)
+SETTINGS index_granularity = 8192;
+
+CREATE TABLE IF NOT EXISTS analytics.trade_flow_session_zone_daily
+(
+    trade_date Date,
+    stock_symbol LowCardinality(String),
+    session_scope LowCardinality(String),
+    zone Enum8('bigplayer' = 1, 'transition' = 2, 'retail' = 3),
+    aggressive_buy_frequency UInt32 DEFAULT 0,
+    aggressive_buy_lot UInt64 DEFAULT 0,
+    aggressive_buy_value UInt64 DEFAULT 0,
+    aggressive_sell_frequency UInt32 DEFAULT 0,
+    aggressive_sell_lot UInt64 DEFAULT 0,
+    aggressive_sell_value UInt64 DEFAULT 0,
+    passive_buy_frequency UInt32 DEFAULT 0,
+    passive_buy_lot UInt64 DEFAULT 0,
+    passive_buy_value UInt64 DEFAULT 0,
+    passive_sell_frequency UInt32 DEFAULT 0,
+    passive_sell_lot UInt64 DEFAULT 0,
+    passive_sell_value UInt64 DEFAULT 0,
+    net_value Int64 DEFAULT 0,
+    net_lot Int64 DEFAULT 0,
+    zone_model LowCardinality(String) DEFAULT 'absolute_tier_v1',
+    liquidity_band LowCardinality(String) DEFAULT 'UNCLASSIFIED',
+    profile_date Nullable(Date),
+    source String DEFAULT 'stockbit',
+    run_id UUID,
+    ingested_at DateTime64(3, 'UTC') DEFAULT now64(3),
+    version UInt64 DEFAULT toUnixTimestamp64Milli(now64(3))
+)
+ENGINE = ReplacingMergeTree(version)
+PARTITION BY toYYYYMM(trade_date)
+ORDER BY (trade_date, stock_symbol, session_scope, zone)
+SETTINGS index_granularity = 8192;
+
+CREATE TABLE IF NOT EXISTS analytics.trade_flow_session_tier_broker_daily
+(
+    trade_date Date,
+    stock_symbol LowCardinality(String),
+    session_scope LowCardinality(String),
+    tier UInt8,
+    side_scope Enum8('aggressive' = 1, 'passive' = 2),
+    action Enum8('BUY' = 1, 'SELL' = 2),
+    broker_code LowCardinality(String),
+    frequency UInt32 DEFAULT 0,
+    lot UInt64 DEFAULT 0,
+    value UInt64 DEFAULT 0,
+    source String DEFAULT 'stockbit',
+    run_id UUID,
+    ingested_at DateTime64(3, 'UTC') DEFAULT now64(3),
+    version UInt64 DEFAULT toUnixTimestamp64Milli(now64(3))
+)
+ENGINE = ReplacingMergeTree(version)
+PARTITION BY toYYYYMM(trade_date)
+ORDER BY (trade_date, stock_symbol, session_scope, tier, side_scope, action, broker_code)
+SETTINGS index_granularity = 8192;
+
+CREATE TABLE IF NOT EXISTS analytics.trade_flow_session_zone_broker_daily
+(
+    trade_date Date,
+    stock_symbol LowCardinality(String),
+    session_scope LowCardinality(String),
+    zone Enum8('bigplayer' = 1, 'transition' = 2, 'retail' = 3),
+    side_scope Enum8('aggressive' = 1, 'passive' = 2),
+    action Enum8('BUY' = 1, 'SELL' = 2),
+    broker_code LowCardinality(String),
+    frequency UInt32 DEFAULT 0,
+    lot UInt64 DEFAULT 0,
+    value UInt64 DEFAULT 0,
+    share_pct Float32 DEFAULT 0,
+    zone_model LowCardinality(String) DEFAULT 'absolute_tier_v1',
+    liquidity_band LowCardinality(String) DEFAULT 'UNCLASSIFIED',
+    profile_date Nullable(Date),
+    source String DEFAULT 'stockbit',
+    run_id UUID,
+    ingested_at DateTime64(3, 'UTC') DEFAULT now64(3),
+    version UInt64 DEFAULT toUnixTimestamp64Milli(now64(3))
+)
+ENGINE = ReplacingMergeTree(version)
+PARTITION BY toYYYYMM(trade_date)
+ORDER BY (trade_date, stock_symbol, session_scope, zone, side_scope, action, broker_code)
+SETTINGS index_granularity = 8192;
+
 CREATE TABLE IF NOT EXISTS analytics.net_pressure_trade_raw
 (
     trade_date Date,

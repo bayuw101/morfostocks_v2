@@ -1,6 +1,10 @@
 import type { LegacyTradeFlowPayload } from "@/features/data-platform/contracts";
 import type { DataPlatformWriteRepositories } from "@/features/data-platform/repositories";
-import { buildDailyEntry, fetchAllRunningTradesForDate } from "@/features/collectors/trade-flow/tier-flow";
+import {
+  buildDailyEntriesBySession,
+  fetchAllRunningTradesForDate,
+} from "@/features/collectors/trade-flow/tier-flow";
+import type { DailyTradeFlowEntry, TradeFlowSessionScope } from "@/features/collectors/trade-flow/tier-flow-types";
 import { buildTradeFlowLiquidityProfiles } from "@/features/collectors/trade-flow/adaptive-liquidity";
 import {
   eachUtcDate,
@@ -64,14 +68,33 @@ export function buildTradeFlowFetchDates(params: { from?: string; to?: string; n
     .map((date) => toDateKey(date));
 }
 
-function mapEntryToLegacyPayload(entry: ReturnType<typeof buildDailyEntry>): LegacyTradeFlowPayload {
+function mapSessionEntry(entry: DailyTradeFlowEntry) {
   return {
-    stockSymbol: entry.symbol,
-    date: entry.date,
     tiers: entry.tiers,
     zones: entry.zones,
     summary: entry.summary,
     meta: entry.meta,
+  };
+}
+
+function mapEntryToLegacyPayload(params: {
+  coreEntry: DailyTradeFlowEntry;
+  sessionEntries: Record<TradeFlowSessionScope, DailyTradeFlowEntry>;
+}): LegacyTradeFlowPayload {
+  const { coreEntry, sessionEntries } = params;
+
+  return {
+    stockSymbol: coreEntry.symbol,
+    date: coreEntry.date,
+    tiers: coreEntry.tiers,
+    zones: coreEntry.zones,
+    summary: coreEntry.summary,
+    meta: coreEntry.meta,
+    sessionScopes: {
+      core: mapSessionEntry(sessionEntries.core),
+      closing: mapSessionEntry(sessionEntries.closing),
+      full_day: mapSessionEntry(sessionEntries.full_day),
+    },
   };
 }
 
@@ -173,8 +196,18 @@ export async function syncTradeFlow(options: SyncTradeFlowOptions) {
       continue;
     }
 
-    const entry = buildDailyEntry(symbol, date, rawTrades, liquidityProfilesByDate[date]);
-    collectedPayloads.push(mapEntryToLegacyPayload(entry));
+    const sessionEntries = buildDailyEntriesBySession(
+      symbol,
+      date,
+      rawTrades,
+      liquidityProfilesByDate[date],
+    );
+    collectedPayloads.push(
+      mapEntryToLegacyPayload({
+        coreEntry: sessionEntries.core,
+        sessionEntries,
+      }),
+    );
     options.onProgress?.({
       type: "date_done",
       symbol,

@@ -33,6 +33,19 @@ describe("syncTradeFlow", () => {
           data: {
             running_trade: [
               {
+                time: "16:14:30",
+                code: "BBCA",
+                action: "sell",
+                price: "1,000",
+                lot: "1",
+                buyer: "CC local",
+                seller: "YP foreign",
+                up_down: "0",
+                trade_number: "101",
+                id: "0",
+                market_board: "RG",
+              },
+              {
                 time: "09:01:00",
                 code: "BBCA",
                 action: "buy",
@@ -109,6 +122,15 @@ describe("syncTradeFlow", () => {
     const payload = replaceSymbolWindow.mock.calls[0]?.[0].payloads[0] as {
       tiers: Record<string, { aggressive_buy: { details: Array<{ broker: string; lot: number }> } }>;
       zones: { retail: { tiers: string[] } };
+      sessionScopes: Record<
+        string,
+        {
+          summary: {
+            total_aggressive_buy_value?: number;
+            total_aggressive_sell_value?: number;
+          };
+        }
+      >;
     };
 
     expect(payload.tiers.T10?.aggressive_buy.details[0]).toEqual({
@@ -118,6 +140,10 @@ describe("syncTradeFlow", () => {
       lot: 4,
     });
     expect(payload.zones.retail.tiers).toEqual(["T10"]);
+    expect(payload.sessionScopes.core.summary.total_aggressive_buy_value).toBe(400000);
+    expect(payload.sessionScopes.closing.summary.total_aggressive_sell_value).toBe(100000);
+    expect(payload.sessionScopes.full_day.summary.total_aggressive_buy_value).toBe(400000);
+    expect(payload.sessionScopes.full_day.summary.total_aggressive_sell_value).toBe(100000);
   });
 
   it("returns unauthorized when Stockbit rejects the token", async () => {

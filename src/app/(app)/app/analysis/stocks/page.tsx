@@ -1,7 +1,8 @@
-import { StockAnalysisWorkspace } from "@/features/stock-detail/components/stock-analysis-workspace";
+import { redirect } from "next/navigation";
+import { appRoutes } from "@/config/routes";
 
 export const dynamic = "force-dynamic";
 
 export default function StockAnalysisPage() {
-  return <StockAnalysisWorkspace />;
+  redirect(appRoutes.technicalAnalysisBase);
 }

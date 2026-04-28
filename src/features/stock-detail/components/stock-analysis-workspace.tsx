@@ -1,196 +1,302 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { ArrowRight, CandlestickChart, Database, Sparkles } from "lucide-react";
+import { LoaderCircle, RefreshCcw, Search } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { SectionHeading } from "@/components/ui/section-heading";
-import { appRoutes, getStockAnalysisRoute } from "@/config/routes";
+import { SelectField } from "@/components/ui/select-field";
+import { MiniTabs, MiniTabsList, MiniTabsTrigger } from "@/components/ui/mini-tabs";
+import { TextField } from "@/components/ui/text-field";
+import { TechnicalAnalysisTable } from "@/features/stock-detail/components/technical-analysis-table";
+import type { TechnicalScreenerResponse } from "@/features/stock-detail/technical-screener";
 import { StocksPicker } from "@/features/reference/components/stocks-picker";
-import { cn } from "@/lib/cn";
 
-const QUICK_SYMBOLS = ["BBCA", "BBRI", "BMRI", "TLKM", "ASII", "AADI", "MBMA"] as const;
+const LIMIT_OPTIONS = [
+  { label: "Top 50 rows", value: "50" },
+  { label: "Top 100 rows", value: "100" },
+  { label: "Top 200 rows", value: "200" },
+  { label: "Top 500 rows", value: "500" },
+  { label: "All rows", value: "all" },
+];
 
-type QuickLinkProps = {
-  symbol: string;
-  active?: boolean;
-};
-
-function QuickLink({ symbol, active = false }: QuickLinkProps) {
-  return (
-    <Link
-      href={getStockAnalysisRoute(symbol)}
-      className={cn(
-        "rounded-[14px] border px-3 py-2 text-xs font-semibold transition-colors",
-        active
-          ? "border-[color:var(--brand)] bg-[color:var(--brand-strong)] text-white shadow-[0_10px_24px_rgba(39,69,111,0.22)]"
-          : "border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--foreground)] hover:border-[color:var(--border-strong)] hover:bg-[color:var(--surface-subtle)]",
-      )}
-    >
-      {symbol}
-    </Link>
-  );
-}
+type StatusFilter = "live" | "good-entry" | "bullish" | "overpriced" | "avoid";
+type SortMode = "score" | "dip" | "momentum" | "foreign";
 
 export function StockAnalysisWorkspace() {
+  const [data, setData] = React.useState<TechnicalScreenerResponse | null>(null);
+  const [loading, setLoading] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [search, setSearch] = React.useState("");
   const [selectedSymbols, setSelectedSymbols] = React.useState<string[]>([]);
-  const primarySymbol = selectedSymbols[0] ?? null;
+  const [selectedSector, setSelectedSector] = React.useState("all");
+  const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("live");
+  const [sortMode, setSortMode] = React.useState<SortMode>("score");
+  const [limit, setLimit] = React.useState("200");
+
+  const deferredSearch = React.useDeferredValue(search);
+
+  const loadData = React.useCallback(async () => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const response = await fetch("/api/analysis/technical", { cache: "no-store" });
+      const payload = (await response.json().catch(() => null)) as
+        | TechnicalScreenerResponse
+        | { message?: string }
+        | null;
+
+      if (!response.ok || !payload || !("success" in payload)) {
+        throw new Error(payload && "message" in payload ? payload.message : "Failed to load technical screener.");
+      }
+
+      setData(payload);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Failed to load technical screener.");
+      setData(null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const sectorOptions = React.useMemo(() => {
+    const sectors = Array.from(
+      new Set(
+        (data?.rows ?? [])
+          .map((row) => row.sector)
+          .filter((value): value is string => Boolean(value)),
+      ),
+    ).sort((left, right) => left.localeCompare(right));
+
+    return [{ label: "All sectors", value: "all" }, ...sectors.map((sector) => ({ label: sector, value: sector }))];
+  }, [data?.rows]);
+
+  const filteredRows = React.useMemo(() => {
+    const symbolSet = selectedSymbols.length > 0 ? new Set(selectedSymbols.map((symbol) => symbol.trim().toUpperCase())) : null;
+    const normalizedSearch = deferredSearch.trim().toLowerCase();
+    const numericLimit = limit === "all" ? Number.POSITIVE_INFINITY : Number(limit);
+
+    const nextRows = (data?.rows ?? [])
+      .filter((row) => {
+        if (symbolSet && !symbolSet.has(row.symbol)) {
+          return false;
+        }
+
+        if (selectedSector !== "all" && row.sector !== selectedSector) {
+          return false;
+        }
+
+        if (normalizedSearch) {
+          const haystack = [
+            row.symbol,
+            row.stockName ?? "",
+            row.sector ?? "",
+            row.subSector ?? "",
+            row.headline,
+            row.setupLabel,
+            row.flowLabel,
+          ].join(" ").toLowerCase();
+
+          if (!haystack.includes(normalizedSearch)) {
+            return false;
+          }
+        }
+
+        if (statusFilter === "live") {
+          return row.status !== "Avoid";
+        }
+
+        if (statusFilter === "good-entry") {
+          return row.status === "Good Entry";
+        }
+
+        if (statusFilter === "bullish") {
+          return row.trend === "Bullish" && row.status !== "Avoid";
+        }
+
+        if (statusFilter === "overpriced") {
+          return row.status === "Overpriced";
+        }
+
+        return row.status === "Avoid";
+      })
+      .sort((left, right) => {
+        if (sortMode === "momentum") {
+          const volumeDelta = (right.volumeSpike ?? Number.NEGATIVE_INFINITY) - (left.volumeSpike ?? Number.NEGATIVE_INFINITY);
+          if (volumeDelta !== 0) {
+            return volumeDelta;
+          }
+
+          const macdDelta = (right.macdHist ?? Number.NEGATIVE_INFINITY) - (left.macdHist ?? Number.NEGATIVE_INFINITY);
+          if (macdDelta !== 0) {
+            return macdDelta;
+          }
+        }
+
+        if (sortMode === "foreign") {
+          if (right.netForeign !== left.netForeign) {
+            return right.netForeign - left.netForeign;
+          }
+        }
+
+        if (sortMode === "dip") {
+          const dipPreference = (left.distanceToSupportPct ?? Number.POSITIVE_INFINITY) - (right.distanceToSupportPct ?? Number.POSITIVE_INFINITY);
+          if (dipPreference !== 0) {
+            return dipPreference;
+          }
+
+          const rsiPreference = (left.rsi ?? Number.POSITIVE_INFINITY) - (right.rsi ?? Number.POSITIVE_INFINITY);
+          if (rsiPreference !== 0) {
+            return rsiPreference;
+          }
+        }
+
+        if (right.score !== left.score) {
+          return right.score - left.score;
+        }
+
+        if ((right.volumeSpike ?? Number.NEGATIVE_INFINITY) !== (left.volumeSpike ?? Number.NEGATIVE_INFINITY)) {
+          return (right.volumeSpike ?? Number.NEGATIVE_INFINITY) - (left.volumeSpike ?? Number.NEGATIVE_INFINITY);
+        }
+
+        return left.symbol.localeCompare(right.symbol);
+      });
+
+    return Number.isFinite(numericLimit) ? nextRows.slice(0, numericLimit) : nextRows;
+  }, [data?.rows, deferredSearch, limit, selectedSector, selectedSymbols, sortMode, statusFilter]);
+
+  const goodEntryCount = React.useMemo(
+    () => filteredRows.filter((row) => row.status === "Good Entry").length,
+    [filteredRows],
+  );
+
+  const coverageLabel = React.useMemo(() => {
+    if (!data?.coverage.latestDate) {
+      return "Tanggal terakhir belum tersedia";
+    }
+
+    return data.coverage.latestDate;
+  }, [data?.coverage.latestDate]);
 
   return (
     <div className="space-y-6">
       <SectionHeading
         eyebrow="Analysis"
-        title="Stock Detail"
-        description="Phase 1 port dari halaman detail Morfostocks lama. Pilih saham untuk membuka chart teknikal, broker study, snapshot fundamental, dan trade flow terbaru dalam satu workspace."
-        action={<Badge>Phase 1</Badge>}
+        title="Technical Analysis"
+        description="Screener teknikal harian berbasis trend, momentum, volume, foreign flow, dan kedekatan harga ke support-resistance."
+        action={<Badge>V2 screener</Badge>}
       />
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
-        <Panel className="overflow-hidden">
-          <div className="border-b border-[color:var(--border)] px-6 py-5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-              Open A Stock
-            </p>
-            <p className="mt-1 text-sm text-[color:var(--muted-foreground)]">
-              Gunakan picker untuk memilih satu atau beberapa saham, lalu buka halaman detailnya.
-            </p>
+      <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-4">
+        <TextField
+          label="Search setup"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          helperText="Cari symbol, sektor, atau narasi setup."
+          prefix={<Search className="h-4 w-4" />}
+        />
+
+        <StocksPicker
+          label="Emitent filter"
+          value={selectedSymbols}
+          onChange={setSelectedSymbols}
+          helperText="Kosong berarti seluruh universe teknikal."
+          defaultSymbols={[]}
+          applyInitialSelection={false}
+        />
+
+        <SelectField
+          label="Sector"
+          value={selectedSector}
+          onChange={(event) => setSelectedSector(event.target.value)}
+          options={sectorOptions}
+          helperText="Bandingkan setup di sektor yang sama."
+        />
+
+        <SelectField
+          label="Row limit"
+          value={limit}
+          onChange={(event) => setLimit(event.target.value)}
+          options={LIMIT_OPTIONS}
+          helperText="Batasi kandidat yang tampil di table."
+        />
+      </div>
+
+      <div className="flex flex-col items-start justify-between gap-4 rounded-[20px] border border-[color:var(--border)] bg-[color:var(--surface)] p-2.5 shadow-[0_4px_16px_rgba(18,34,57,0.03)] xl:flex-row xl:items-center">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-2">
+          <div className="flex items-center gap-3">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
+              Filter
+            </span>
+            <MiniTabs value={statusFilter} defaultValue="live" onValueChange={(value) => setStatusFilter(value as StatusFilter)}>
+              <MiniTabsList className="flex-wrap">
+                <MiniTabsTrigger value="live">Live Setups</MiniTabsTrigger>
+                <MiniTabsTrigger value="good-entry">Good Entry</MiniTabsTrigger>
+                <MiniTabsTrigger value="bullish">Bullish</MiniTabsTrigger>
+                <MiniTabsTrigger value="overpriced">Overpriced</MiniTabsTrigger>
+                <MiniTabsTrigger value="avoid">Avoid</MiniTabsTrigger>
+              </MiniTabsList>
+            </MiniTabs>
           </div>
 
-          <div className="space-y-5 px-6 py-6">
-            <StocksPicker
-              label="Stocks"
-              value={selectedSymbols}
-              onChange={setSelectedSymbols}
-              helperText="Pilih satu atau beberapa saham. Kamu bisa buka detail langsung dari pilihan yang aktif."
-              defaultSymbols={[]}
-              applyInitialSelection={false}
-            />
-
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-                  Quick Open
-                </p>
-                <Link
-                  href={appRoutes.brokerflow}
-                  className="text-xs font-semibold text-[color:var(--brand-strong)] transition hover:opacity-80"
-                >
-                  Browse from brokerflow
-                </Link>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                {selectedSymbols.length > 0
-                  ? selectedSymbols.map((symbol, index) => (
-                      <QuickLink key={symbol} symbol={symbol} active={index === 0} />
-                    ))
-                  : QUICK_SYMBOLS.map((symbol) => <QuickLink key={symbol} symbol={symbol} />)}
-              </div>
-            </div>
-
-            <div className="rounded-[22px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)] p-4">
-              <div className="flex items-start justify-between gap-4">
-                <div className="space-y-1">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
-                    Primary Selection
-                  </p>
-                  <p className="font-mono text-2xl font-semibold text-[color:var(--foreground)]">
-                    {primarySymbol ?? "Select a stock"}
-                  </p>
-                  <p className="text-sm text-[color:var(--muted-foreground)]">
-                    {primarySymbol
-                      ? "Buka halaman detail untuk melihat chart, broker study, dan fundamental snapshot."
-                      : "Belum ada saham yang dipilih. Kamu juga bisa mulai dari quick open di bawah field picker."}
-                  </p>
-                </div>
-
-                {primarySymbol ? (
-                  <Link
-                    href={getStockAnalysisRoute(primarySymbol)}
-                    className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-2xl bg-[color:var(--brand)] px-4 text-sm font-semibold text-white shadow-[0_16px_30px_rgba(38,76,131,0.18)] transition hover:bg-[color:var(--brand-strong)]"
-                  >
-                    Open Detail
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                ) : null}
-              </div>
-            </div>
+          <div className="flex items-center gap-3">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
+              Sort
+            </span>
+            <MiniTabs value={sortMode} defaultValue="score" onValueChange={(value) => setSortMode(value as SortMode)}>
+              <MiniTabsList>
+                <MiniTabsTrigger value="score">Score</MiniTabsTrigger>
+                <MiniTabsTrigger value="dip">Dip Buy</MiniTabsTrigger>
+                <MiniTabsTrigger value="momentum">Momentum</MiniTabsTrigger>
+                <MiniTabsTrigger value="foreign">Foreign</MiniTabsTrigger>
+              </MiniTabsList>
+            </MiniTabs>
           </div>
-        </Panel>
+        </div>
 
-        <div className="space-y-4">
-          <Panel className="p-5">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-[16px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)]">
-                <CandlestickChart className="h-5 w-5 text-[color:var(--brand-strong)]" />
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-                  Included In Phase 1
-                </p>
-                <p className="text-sm text-[color:var(--foreground)]">
-                  Technical chart, broker study, fundamental snapshot, dan latest trade flow.
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-4 space-y-2 text-sm text-[color:var(--muted-foreground)]">
-              <p>Chart memakai data OHLC V2 dengan overlay EMA, RSI, MACD, foreign flow, dan smart support broker.</p>
-              <p>Broker study mengambil canonical broker flow harian dan bisa dipakai untuk memilih broker overlay langsung dari panel kanan.</p>
-              <p>Fundamental memakai collector fundamental current, jadi halaman tetap usable walau reference collector belum terisi sempurna.</p>
-            </div>
-          </Panel>
-
-          <Panel className="p-5">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-[16px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)]">
-                <Sparkles className="h-5 w-5 text-[color:var(--brand-strong)]" />
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-                  What Comes Next
-                </p>
-                <p className="text-sm text-[color:var(--foreground)]">
-                  Phase berikutnya bisa memperluas halaman ini jadi workspace analysis saham yang benar-benar lengkap.
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-4 grid gap-2">
-              {[
-                "Ownership layer dan investor changes",
-                "Trade-flow section yang lebih detail",
-                "Reference enrichments seperti sector, listing board, dan index badges",
-                "Additional tabs untuk valuation, sentiment, dan corporate action",
-              ].map((item) => (
-                <div
-                  key={item}
-                  className="rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-4 py-3 text-sm text-[color:var(--muted-foreground)]"
-                >
-                  {item}
-                </div>
-              ))}
-            </div>
-          </Panel>
-
-          <Panel className="p-5">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-[16px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)]">
-                <Database className="h-5 w-5 text-[color:var(--brand-strong)]" />
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-                  Data Note
-                </p>
-                <p className="text-sm text-[color:var(--foreground)]">
-                  Jika nama/icon saham masih kosong, jalankan reference collector setelah stock info enrichment aktif.
-                </p>
-              </div>
-            </div>
-          </Panel>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Badge variant="shell" className="hidden lg:inline-flex">{coverageLabel}</Badge>
+          <Badge variant="shell" className="hidden lg:inline-flex">{filteredRows.length} rows</Badge>
+          <Badge variant="success">{goodEntryCount} good entry</Badge>
+          <Button
+            size="sm"
+            type="button"
+            variant="secondary"
+            onClick={() => void loadData()}
+            disabled={loading}
+            className="gap-1.5 px-3"
+          >
+            {loading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <RefreshCcw className="h-3.5 w-3.5" />}
+            Refresh
+          </Button>
         </div>
       </div>
+
+      {error ? (
+        <Alert
+          tone="error"
+          title="Technical screener belum bisa dimuat"
+          description={error}
+        />
+      ) : null}
+
+      {loading && !data ? (
+        <Panel className="px-5 py-14 text-center">
+          <LoaderCircle className="mx-auto h-6 w-6 animate-spin text-[color:var(--brand-strong)]" />
+          <p className="mt-3 text-sm text-[color:var(--muted-foreground)]">
+            Menyusun technical screener dari OHLC, volume, dan foreign flow terbaru.
+          </p>
+        </Panel>
+      ) : null}
+
+      {!loading && data ? <TechnicalAnalysisTable rows={filteredRows} /> : null}
     </div>
   );
 }

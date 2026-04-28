@@ -10,14 +10,14 @@ type MetricCardProps = {
 
 export function MetricCard({ label, value, detail, icon: Icon }: MetricCardProps) {
   return (
-    <Panel className="p-5">
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-3">
+    <Panel className="h-full p-5">
+      <div className="flex h-full items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-1 flex-col justify-between gap-4">
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[color:var(--muted-foreground)]">
             {label}
           </p>
-          <div className="space-y-1">
-            <p className="font-display text-3xl font-semibold tracking-tight text-[color:var(--foreground)]">
+          <div className="space-y-1.5">
+            <p className="font-display text-[2rem] font-semibold leading-none tracking-tight text-[color:var(--foreground)]">
               {value}
             </p>
             <p className="text-sm leading-6 text-[color:var(--muted-foreground)]">

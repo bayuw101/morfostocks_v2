@@ -505,13 +505,169 @@ describe("data platform write repositories", () => {
       ],
     });
 
-    expect(command).toHaveBeenCalledTimes(5);
+    expect(command).toHaveBeenCalledTimes(10);
     expect(command.mock.calls[0]?.[0]).toContain("ALTER TABLE analytics.trade_flow_daily DELETE");
     expect(command.mock.calls[1]?.[0]).toContain("ALTER TABLE analytics.trade_flow_tier_daily DELETE");
     expect(command.mock.calls[2]?.[0]).toContain("ALTER TABLE analytics.trade_flow_zone_daily DELETE");
     expect(command.mock.calls[3]?.[0]).toContain("ALTER TABLE analytics.trade_flow_tier_broker_daily DELETE");
     expect(command.mock.calls[4]?.[0]).toContain("ALTER TABLE analytics.trade_flow_zone_broker_daily DELETE");
+    expect(command.mock.calls[5]?.[0]).toContain("ALTER TABLE analytics.trade_flow_session_daily DELETE");
+    expect(command.mock.calls[6]?.[0]).toContain("ALTER TABLE analytics.trade_flow_session_tier_daily DELETE");
+    expect(command.mock.calls[7]?.[0]).toContain("ALTER TABLE analytics.trade_flow_session_zone_daily DELETE");
+    expect(command.mock.calls[8]?.[0]).toContain("ALTER TABLE analytics.trade_flow_session_tier_broker_daily DELETE");
+    expect(command.mock.calls[9]?.[0]).toContain("ALTER TABLE analytics.trade_flow_session_zone_broker_daily DELETE");
     expect(insert).toHaveBeenCalled();
+  });
+
+  it("writes session-scoped trade flow rows when collector provides core, closing, and full-day variants", async () => {
+    const execute = vi.fn<(statement: SqlStatement) => Promise<void>>().mockResolvedValue(undefined);
+    const command = vi.fn<(query: string) => Promise<void>>().mockResolvedValue(undefined);
+    const query = async <Row extends Record<string, unknown>>(queryText: string) => {
+      void queryText;
+      return [] as Row[];
+    };
+    const insert = vi
+      .fn<(payload: ClickHouseInsert<Record<string, unknown>>) => Promise<void>>()
+      .mockResolvedValue(undefined);
+
+    const repositories = createDataPlatformWriteRepositories({
+      postgres: createPostgresMockExecutor(execute),
+      clickhouse: { command, insert, query },
+    });
+
+    await repositories.tradeFlow.insertMany([
+      {
+        stockSymbol: "bbca",
+        date: "2026-03-20",
+        tiers: {
+          T1: {
+            aggressive_buy: {
+              frequency: 1,
+              value: 100,
+              lot: 10,
+              details: [{ broker: "YP", frequency: 1, value: 100, lot: 10 }],
+            },
+            aggressive_sell: { frequency: 0, value: 0, lot: 0 },
+            passive_buy: { frequency: 0, value: 0, lot: 0 },
+            passive_sell: { frequency: 1, value: 100, lot: 10 },
+            net_value: 0,
+            net_lot: 0,
+            net_direction: "NEUTRAL",
+          },
+        },
+        summary: {
+          total_aggressive_buy_lot: 10,
+          total_aggressive_buy_value: 100,
+          total_aggressive_sell_lot: 0,
+          total_aggressive_sell_value: 0,
+          total_passive_buy_lot: 0,
+          total_passive_buy_value: 0,
+          total_passive_sell_lot: 10,
+          total_passive_sell_value: 100,
+          total_net_value: 0,
+          total_net_lot: 0,
+        },
+        sessionScopes: {
+          core: {
+            tiers: {
+              T1: {
+                aggressive_buy: {
+                  frequency: 1,
+                  value: 100,
+                  lot: 10,
+                  details: [{ broker: "YP", frequency: 1, value: 100, lot: 10 }],
+                },
+                aggressive_sell: { frequency: 0, value: 0, lot: 0 },
+                passive_buy: { frequency: 0, value: 0, lot: 0 },
+                passive_sell: { frequency: 1, value: 100, lot: 10 },
+                net_value: 0,
+                net_lot: 0,
+                net_direction: "NEUTRAL",
+              },
+            },
+            summary: {
+              total_aggressive_buy_lot: 10,
+              total_aggressive_buy_value: 100,
+              total_aggressive_sell_lot: 0,
+              total_aggressive_sell_value: 0,
+              total_passive_buy_lot: 0,
+              total_passive_buy_value: 0,
+              total_passive_sell_lot: 10,
+              total_passive_sell_value: 100,
+              total_net_value: 0,
+              total_net_lot: 0,
+            },
+          },
+          closing: {
+            tiers: {},
+            summary: {
+              total_aggressive_buy_lot: 0,
+              total_aggressive_buy_value: 0,
+              total_aggressive_sell_lot: 20,
+              total_aggressive_sell_value: 200,
+              total_passive_buy_lot: 20,
+              total_passive_buy_value: 200,
+              total_passive_sell_lot: 0,
+              total_passive_sell_value: 0,
+              total_net_value: 0,
+              total_net_lot: 0,
+            },
+          },
+          full_day: {
+            tiers: {
+              T1: {
+                aggressive_buy: {
+                  frequency: 1,
+                  value: 100,
+                  lot: 10,
+                  details: [{ broker: "YP", frequency: 1, value: 100, lot: 10 }],
+                },
+                aggressive_sell: { frequency: 1, value: 200, lot: 20 },
+                passive_buy: { frequency: 1, value: 200, lot: 20 },
+                passive_sell: { frequency: 1, value: 100, lot: 10 },
+                net_value: 0,
+                net_lot: 0,
+                net_direction: "NEUTRAL",
+              },
+            },
+            summary: {
+              total_aggressive_buy_lot: 10,
+              total_aggressive_buy_value: 100,
+              total_aggressive_sell_lot: 20,
+              total_aggressive_sell_value: 200,
+              total_passive_buy_lot: 20,
+              total_passive_buy_value: 200,
+              total_passive_sell_lot: 10,
+              total_passive_sell_value: 100,
+              total_net_value: 0,
+              total_net_lot: 0,
+            },
+          },
+        },
+      },
+    ]);
+
+    const insertedTables = insert.mock.calls.map((call) => call[0].table);
+    expect(insertedTables).toEqual(
+      expect.arrayContaining([
+        "analytics.trade_flow_session_daily",
+        "analytics.trade_flow_session_tier_daily",
+        "analytics.trade_flow_session_zone_daily",
+        "analytics.trade_flow_session_tier_broker_daily",
+        "analytics.trade_flow_session_zone_broker_daily",
+      ]),
+    );
+
+    const sessionDailyCall = insert.mock.calls.find(
+      (call) => call[0].table === "analytics.trade_flow_session_daily",
+    );
+    expect(sessionDailyCall?.[0].rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ session_scope: "core" }),
+        expect.objectContaining({ session_scope: "closing" }),
+        expect.objectContaining({ session_scope: "full_day" }),
+      ]),
+    );
   });
 
   it("queries normalized trade flow analytics without falling back to raw json", async () => {
