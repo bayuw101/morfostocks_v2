@@ -331,6 +331,39 @@ CREATE INDEX IF NOT EXISTS universe_snapshots_decision_date_idx ON market.univer
 CREATE INDEX IF NOT EXISTS neuron_observations_symbol_idx ON market.neuron_observations(stock_symbol, created_at DESC);
 CREATE INDEX IF NOT EXISTS neuron_labels_outcome_available_idx ON market.neuron_labels(outcome_available_at DESC);
 
+CREATE TABLE IF NOT EXISTS market.model_experiments (
+    experiment_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    experiment_name TEXT NOT NULL,
+    status TEXT NOT NULL,
+    dataset_version TEXT NOT NULL,
+    feature_set_version TEXT NOT NULL,
+    label_set_version TEXT NOT NULL,
+    universe_policy_version TEXT NOT NULL,
+    cost_model_version TEXT,
+    split_version TEXT NOT NULL,
+    model_version TEXT NOT NULL,
+    code_commit TEXT,
+    model_config JSONB NOT NULL DEFAULT '{}'::jsonb,
+    metrics JSONB NOT NULL DEFAULT '{}'::jsonb,
+    artifact_refs JSONB NOT NULL DEFAULT '[]'::jsonb,
+    conclusion TEXT,
+    failure_notes TEXT,
+    experiment_checksum TEXT NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS market.model_registry (
+    model_version TEXT PRIMARY KEY,
+    experiment_id UUID NOT NULL REFERENCES market.model_experiments(experiment_id),
+    promotion_status TEXT NOT NULL DEFAULT 'rejected',
+    artifact_ref TEXT,
+    metrics JSONB NOT NULL DEFAULT '{}'::jsonb,
+    promoted_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS model_experiments_created_at_idx ON market.model_experiments(created_at DESC);
+
 CREATE TABLE IF NOT EXISTS market.ownership_current (
     snapshot_date DATE NOT NULL,
     stock_symbol TEXT NOT NULL REFERENCES app.stocks(symbol) ON DELETE CASCADE,
