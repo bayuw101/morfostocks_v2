@@ -6,7 +6,7 @@ type BaselineRecord = {
   eligible: boolean;
   sector: string | null;
   features: {
-    price?: { return5d?: number | null; return20d?: number | null; volumeRatio20d?: number | null } | null;
+    price?: { return5d?: number | null; return20d?: number | null; volumeRatio20d?: number | null; medianDailyValue20d?: number | null; realizedVolatility20d?: number | null } | null;
     brokerFlow5d?: { netToGrossRatio?: number | null } | null;
     brokerFlow20d?: { netToGrossRatio?: number | null } | null;
   };
@@ -56,6 +56,8 @@ export async function loadBaselineDataset(params: {
     volumeRatio20d: row.features.price?.volumeRatio20d ?? null,
     brokerNetToGross5d: row.features.brokerFlow5d?.netToGrossRatio ?? null,
     brokerNetToGross20d: row.features.brokerFlow20d?.netToGrossRatio ?? null,
+    medianDailyValue20d: row.features.price?.medianDailyValue20d ?? null,
+    realizedVolatility20d: row.features.price?.realizedVolatility20d ?? null,
     sectorRelativeReturn5d: row.features.price?.return5d == null || !sectorReturnBySymbol.has(row.symbol)
       ? null
       : row.features.price.return5d - (sectorReturnBySymbol.get(row.symbol) ?? 0),

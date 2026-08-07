@@ -21,4 +21,15 @@ describe("deterministic baselines", () => {
     expect(evaluateBaseline({ observations, baseline: "sector_neutral_momentum" }).coverage).toBe(3);
     expect(evaluateBaseline({ observations, baseline: "flow_aware_swing_v0" }).predictions[0]?.symbol).toBe("AAAA");
   });
+
+  it("normalizes each weighted component independently", () => {
+    const enriched = observations.map((row, index) => ({
+      ...row,
+      medianDailyValue20d: [10_000_000_000, 5_000_000_000, 1_000_000_000, 100_000_000][index] ?? null,
+      realizedVolatility20d: [20, 30, 50, 10][index] ?? null,
+    }));
+    const result = evaluateBaseline({ observations: enriched, baseline: "normalized_swing_v1" });
+    expect(result.coverage).toBe(3);
+    expect(result.predictions[0]?.symbol).toBe("AAAA");
+  });
 });

@@ -8,6 +8,8 @@ export type BaselineObservation = {
   brokerNetToGross5d: number | null;
   brokerNetToGross20d: number | null;
   sectorRelativeReturn5d: number | null;
+  medianDailyValue20d?: number | null;
+  realizedVolatility20d?: number | null;
   realizedSectorExcessReturn20d: number | null;
 };
 
@@ -17,7 +19,7 @@ export type BaselinePrediction = BaselineObservation & {
 };
 
 export type BaselineEvaluation = {
-  baseline: "momentum_20d" | "sector_neutral_momentum" | "flow_aware_swing_v0";
+  baseline: "momentum_20d" | "sector_neutral_momentum" | "flow_aware_swing_v0" | "normalized_swing_v1";
   coverage: number;
   labeledCoverage: number;
   rankIc: number | null;
@@ -49,12 +51,65 @@ function spearman(rows: Array<{ prediction: number; outcome: number }>) {
   return denominator > 0 ? numerator / denominator : null;
 }
 
+type ScoredComponent = {
+  row: BaselineObservation;
+  components: Record<string, number | null>;
+};
+
+function normalizedWeightedScores(rows: BaselineObservation[]) {
+  const componentRows: ScoredComponent[] = rows.map((row) => ({
+    row,
+    components: {
+      momentum5d: row.return5d,
+      momentum20d: row.return20d,
+      volumeExpansion: row.volumeRatio20d,
+      brokerFlow5d: row.brokerNetToGross5d,
+      brokerFlow20d: row.brokerNetToGross20d,
+      sectorStrength: row.sectorRelativeReturn5d,
+      liquidity: row.medianDailyValue20d == null || row.medianDailyValue20d <= 0 ? null : Math.log10(row.medianDailyValue20d),
+      volatilityPenalty: row.realizedVolatility20d == null ? null : -row.realizedVolatility20d,
+    },
+  }));
+  const weights: Record<string, number> = {
+    momentum5d: 0.15,
+    momentum20d: 0.15,
+    volumeExpansion: 0.10,
+    brokerFlow5d: 0.15,
+    brokerFlow20d: 0.15,
+    sectorStrength: 0.15,
+    liquidity: 0.10,
+    volatilityPenalty: 0.05,
+  };
+  const ranksByComponent = new Map<string, Map<number, number>>();
+  for (const key of Object.keys(weights)) {
+    ranksByComponent.set(key, percentileRanks(componentRows.flatMap((entry, index) => {
+      const value = entry.components[key];
+      return value == null || !Number.isFinite(value) ? [] : [{ index, value }];
+    })));
+  }
+  return componentRows.flatMap((entry, index) => {
+    let weightedTotal = 0;
+    let availableWeight = 0;
+    const contributions: Record<string, number> = {};
+    for (const [key, weight] of Object.entries(weights)) {
+      const rank = ranksByComponent.get(key)?.get(index);
+      if (rank === undefined) continue;
+      contributions[key] = rank * weight;
+      weightedTotal += rank * weight;
+      availableWeight += weight;
+    }
+    return availableWeight < 0.6 ? [] : [{ row: entry.row, rawScore: weightedTotal / availableWeight, contributions }];
+  });
+}
+
 function scoreObservation(row: BaselineObservation, baseline: BaselineEvaluation["baseline"]) {
   switch (baseline) {
     case "momentum_20d":
       return row.return20d;
     case "sector_neutral_momentum":
       return row.sectorRelativeReturn5d;
+    case "normalized_swing_v1":
+      return null;
     case "flow_aware_swing_v0": {
       // Frozen deterministic baseline. Each available component is percentile-normalized later.
       const components = [row.return5d, row.return20d, row.volumeRatio20d, row.brokerNetToGross5d, row.brokerNetToGross20d]
@@ -69,10 +124,13 @@ export function evaluateBaseline(params: {
   baseline: BaselineEvaluation["baseline"];
   topK?: number;
 }): BaselineEvaluation {
-  const scored = params.observations.filter((row) => row.eligible).flatMap((row) => {
-    const rawScore = scoreObservation(row, params.baseline);
-    return rawScore === null || !Number.isFinite(rawScore) ? [] : [{ row, rawScore }];
-  });
+  const eligible = params.observations.filter((row) => row.eligible);
+  const scored = params.baseline === "normalized_swing_v1"
+    ? normalizedWeightedScores(eligible)
+    : eligible.flatMap((row) => {
+        const rawScore = scoreObservation(row, params.baseline);
+        return rawScore === null || !Number.isFinite(rawScore) ? [] : [{ row, rawScore, contributions: {} }];
+      });
   const normalizedRanks = percentileRanks(scored.map((row, index) => ({ index, value: row.rawScore })));
   const predictions = scored.map((entry, index) => ({
     ...entry.row,

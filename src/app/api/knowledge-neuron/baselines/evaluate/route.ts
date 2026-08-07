@@ -6,7 +6,7 @@ import { loadBaselineDataset } from "@/features/stock-ranking/baselines/load-bas
 
 const schema = z.object({
   snapshotId: z.string().uuid(),
-  baseline: z.enum(["momentum_20d", "sector_neutral_momentum", "flow_aware_swing_v0"]),
+  baseline: z.enum(["momentum_20d", "sector_neutral_momentum", "flow_aware_swing_v0", "normalized_swing_v1"]),
   topK: z.number().int().min(1).max(100).optional().default(20),
 });
 
