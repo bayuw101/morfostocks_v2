@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { buildBrokerFlowFeatureSnapshot } from "@/features/market-features/broker-flow-features";
 import { buildPriceFeatureSnapshot, type DailyOhlcPoint } from "@/features/market-features/price-features";
 import { buildSectorRotationFeatures } from "@/features/market-features/sector-rotation-features";
 
@@ -26,6 +27,30 @@ describe("market feature primitives", () => {
     expect(feature?.return5d).toBeCloseTo((1.01 ** 5 - 1) * 100, 8);
     expect(feature?.return20d).toBeCloseTo((1.01 ** 20 - 1) * 100, 8);
     expect(feature?.corrupt).toBe(false);
+  });
+
+  it("builds broker-flow primitives from only the latest requested sessions", () => {
+    const feature = buildBrokerFlowFeatureSnapshot({
+      symbol: "BBCA",
+      asOfDate: "2026-08-06",
+      windowDays: 2,
+      rows: [
+        { tradeDate: "2026-08-06", brokerCode: "YP", stockSymbol: "BBCA", allBuyValue: 200, allSellValue: 50, foreignBuyValue: 100, foreignSellValue: 20 },
+        { tradeDate: "2026-08-05", brokerCode: "YP", stockSymbol: "BBCA", allBuyValue: 100, allSellValue: 20, foreignBuyValue: 50, foreignSellValue: 10 },
+        { tradeDate: "2026-08-05", brokerCode: "CC", stockSymbol: "BBCA", allBuyValue: 10, allSellValue: 100, foreignBuyValue: 0, foreignSellValue: 30 },
+        { tradeDate: "2026-08-04", brokerCode: "YP", stockSymbol: "BBCA", allBuyValue: 10_000, allSellValue: 0, foreignBuyValue: 0, foreignSellValue: 0 },
+      ],
+    });
+
+    expect(feature).toMatchObject({
+      coveredSessions: 2,
+      brokerCount: 2,
+      allNetValue: 140,
+      foreignNetValue: 90,
+      persistentNetBuyBrokerCount: 1,
+      persistentNetSellBrokerCount: 0,
+    });
+    expect(feature.topBuyerConcentration).toBeCloseTo(300 / 310);
   });
 
   it("aggregates eligible stocks into explainable sector rotation primitives", () => {
