@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { FieldShell } from "@/components/ui/field-shell";
 import { cn } from "@/lib/cn";
@@ -11,6 +12,7 @@ type DateStepperProps = {
   onChange: (value: string) => void;
   min?: string;
   max?: string;
+  values?: string[];
   helperText?: string;
   className?: string;
   formatDisplay?: (dateString: string) => string;
@@ -33,21 +35,30 @@ const MONTHS = [
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-function cloneDate(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-}
-
 function parseDateString(value: string) {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
+  const [year, month, day] = value.split("-").map(Number);
+  const parsed = new Date(year, month - 1, day);
+
+  if (
+    !year ||
+    !month ||
+    !day ||
+    parsed.getFullYear() !== year ||
+    parsed.getMonth() !== month - 1 ||
+    parsed.getDate() !== day
+  ) {
     return null;
   }
 
-  return cloneDate(parsed);
+  return parsed;
 }
 
 function formatDateKey(date: Date) {
-  return date.toISOString().split("T")[0];
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
 }
 
 function sameDate(first: Date | null, second: Date | null) {
@@ -84,6 +95,7 @@ export function DateStepper({
   onChange,
   min,
   max,
+  values,
   helperText,
   className,
   formatDisplay = (nextValue) => nextValue,
@@ -92,6 +104,8 @@ export function DateStepper({
   const [focused, setFocused] = React.useState(false);
   const rootRef = React.useRef<HTMLDivElement>(null);
   const buttonRef = React.useRef<HTMLButtonElement>(null);
+  const popupRef = React.useRef<HTMLDivElement>(null);
+  const [popupPos, setPopupPos] = React.useState<{ left: number; top: number } | null>(null);
 
   const selectedDate = React.useMemo(() => parseDateString(value), [value]);
   const minDate = React.useMemo(() => (min ? parseDateString(min) : null), [min]);
@@ -110,7 +124,8 @@ export function DateStepper({
     }
 
     function handlePointerDown(event: MouseEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !popupRef.current?.contains(target)) {
         setOpen(false);
         setFocused(false);
       }
@@ -133,40 +148,46 @@ export function DateStepper({
     };
   }, [open]);
 
-  const isMin = min ? value <= min : false;
-  const isMax = max ? value >= max : false;
+  React.useEffect(() => {
+    if (!open || !buttonRef.current) return;
+    const rect = buttonRef.current.getBoundingClientRect();
+    setPopupPos({ left: rect.left + rect.width / 2, top: rect.bottom + 6 });
+  }, [open]);
+
+  const selectableValues = React.useMemo(
+    () => values?.filter((date, index) => values.indexOf(date) === index).sort(),
+    [values],
+  );
+  const selectedIndex = selectableValues?.indexOf(value) ?? -1;
+  const isMin = selectableValues ? selectedIndex <= 0 : min ? value <= min : false;
+  const isMax = selectableValues
+    ? selectedIndex < 0 || selectedIndex >= selectableValues.length - 1
+    : max
+      ? value >= max
+      : false;
   const calendarDays = React.useMemo(() => buildCalendarDays(currentMonth), [currentMonth]);
 
   const handleStep = (direction: -1 | 1) => {
-    const current = parseDateString(value);
-    if (!current) {
+    if (selectableValues) {
+      const nextValue = selectableValues[selectedIndex + direction];
+      if (nextValue) onChange(nextValue);
       return;
     }
+
+    const current = parseDateString(value);
+    if (!current) return;
 
     current.setDate(current.getDate() + direction);
     const nextDateKey = formatDateKey(current);
 
-    if (direction === -1 && min && nextDateKey < min) {
-      return;
-    }
-
-    if (direction === 1 && max && nextDateKey > max) {
-      return;
-    }
-
+    if ((direction === -1 && min && nextDateKey < min) || (direction === 1 && max && nextDateKey > max)) return;
     onChange(nextDateKey);
   };
 
   const isDisabledDate = (date: Date) => {
-    if (minDate && date < minDate) {
-      return true;
-    }
-
-    if (maxDate && date > maxDate) {
-      return true;
-    }
-
-    return false;
+    const dateKey = formatDateKey(date);
+    if (selectableValues) return !selectableValues.includes(dateKey);
+    return Boolean((minDate && date < minDate) || (maxDate && date > maxDate));
   };
 
   return (
@@ -226,8 +247,12 @@ export function DateStepper({
           </button>
         </div>
 
-        {open ? (
-          <div className="absolute left-0 top-full z-50 mt-1.5 w-full overflow-hidden rounded-[24px] border border-[color:var(--border-strong)] bg-[color:var(--surface)] shadow-[0_30px_62px_rgba(9,17,28,0.2)]">
+        {open && popupPos ? createPortal(
+          <div
+            ref={popupRef}
+            className="z-[9999] w-[340px] -translate-x-1/2 overflow-hidden rounded-[24px] border border-[color:var(--border-strong)] bg-[color:var(--surface)] shadow-[0_30px_62px_rgba(9,17,28,0.2)]"
+            style={{ position: "fixed", left: popupPos.left, top: popupPos.top }}
+          >
             <div className="p-4">
               <div className="flex items-center justify-between gap-3 px-1">
                 <div className="grid min-w-0 grid-cols-[32px_minmax(0,1fr)_32px] items-center gap-2 text-sm font-semibold text-[color:var(--foreground)]">
@@ -322,7 +347,8 @@ export function DateStepper({
                 </div>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body,
         ) : null}
       </FieldShell>
     </div>

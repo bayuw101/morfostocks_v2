@@ -45,6 +45,7 @@ services:
     volumes:
       - clickhouse_data:/var/lib/clickhouse
       - clickhouse_logs:/var/log/clickhouse-server
+      - ./docker/clickhouse/config.d:/etc/clickhouse-server/config.d:ro
       - ./docker/clickhouse/init:/docker-entrypoint-initdb.d:ro
       - ./db/blueprints/clickhouse:/bootstrap/clickhouse:ro
     healthcheck:

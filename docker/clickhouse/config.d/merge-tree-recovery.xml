@@ -1,0 +1,9 @@
+<clickhouse>
+  <!-- Temporary local recovery guardrail.
+       Allows ClickHouse to attach MergeTree tables when a dev crash left more
+       than the default 100 zero-byte/broken parts. Remove or restore to default
+       after the table attaches and ClickHouse cleans detached/broken parts. -->
+  <merge_tree>
+    <max_suspicious_broken_parts>1000</max_suspicious_broken_parts>
+  </merge_tree>
+</clickhouse>

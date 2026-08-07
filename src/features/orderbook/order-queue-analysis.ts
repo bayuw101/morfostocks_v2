@@ -3,7 +3,7 @@ export interface OrderQueueItem {
   lot: number;
   open: number;
   brokerCode: string;
-  orderTime: string;
+  orderTime: string | null;
   status: string;
 }
 
@@ -14,9 +14,9 @@ export interface GroupedOrder {
   count: number;
   value: number;
   valueFormatted: string;
-  orderTime: string;
-  isFake: boolean;
-  isJumbo: boolean;
+  orderTime: string | null;
+  isDisplayAnomaly: boolean;
+  isLargeOrder: boolean;
   brokers: string[];
 }
 
@@ -24,12 +24,12 @@ export interface OrderAnalysis {
   totalLot: number;
   totalValue: number;
   avgLot: number;
-  jumboCount: number;
-  fakeCount: number;
-  hakiScore: number;
-  smartMoneyFlow: number;
-  spoofingIndex: number;
-  queueStability: number;
+  largeOrderCount: number;
+  displayAnomalyCount: number;
+  queuePriorityAgeScore: number;
+  largeQueueShare: number;
+  displayAnomalyScore: number;
+  agedDisplayedLotShare: number;
 }
 
 export function formatQueueValue(value: number) {
@@ -46,15 +46,30 @@ export function formatQueueValue(value: number) {
   return value.toFixed(0);
 }
 
+function getAgeMinutes(orderTime: string | null, now: number) {
+  if (!orderTime) {
+    return null;
+  }
+
+  const timestamp = Date.parse(orderTime);
+  if (!Number.isFinite(timestamp)) {
+    return null;
+  }
+
+  return Math.max(0, (now - timestamp) / 60_000);
+}
+
 function groupSimilarOrders(orders: OrderQueueItem[], price: number) {
   const grouped = new Map<string, GroupedOrder>();
 
   for (const order of orders) {
-    if (!order.orderTime || !order.lot) {
+    if (!order.lot) {
       continue;
     }
 
-    const timeKey = order.orderTime.substring(0, 19).replace("T", " ");
+    const timeKey = order.orderTime
+      ? order.orderTime.substring(0, 19).replace("T", " ")
+      : `UNKNOWN_TIME_${order.queue}_${grouped.size}`;
     const key = `${order.lot}-${timeKey}`;
     const existing = grouped.get(key);
 
@@ -79,8 +94,8 @@ function groupSimilarOrders(orders: OrderQueueItem[], price: number) {
       value,
       valueFormatted: formatQueueValue(value),
       orderTime: order.orderTime,
-      isFake: false,
-      isJumbo: false,
+      isDisplayAnomaly: false,
+      isLargeOrder: false,
       brokers: order.brokerCode ? [order.brokerCode] : [],
     });
   }
@@ -88,15 +103,14 @@ function groupSimilarOrders(orders: OrderQueueItem[], price: number) {
   return Array.from(grouped.values());
 }
 
-function calculateQueueStability(orders: GroupedOrder[]) {
+function calculateAgedDisplayedLotShare(orders: GroupedOrder[], now: number) {
   if (orders.length === 0) {
     return 0;
   }
 
-  const now = Date.now();
   const stableLot = orders.reduce((sum, order) => {
-    const ageMinutes = (now - new Date(order.orderTime).getTime()) / 60_000;
-    return ageMinutes > 5 ? sum + order.lot : sum;
+    const ageMinutes = getAgeMinutes(order.orderTime, now);
+    return ageMinutes !== null && ageMinutes > 5 ? sum + order.lot : sum;
   }, 0);
   const totalLot = orders.reduce((sum, order) => sum + order.lot, 0);
 
@@ -107,21 +121,20 @@ function calculateQueueStability(orders: GroupedOrder[]) {
   return Math.min(100, Math.round((stableLot / totalLot) * 100));
 }
 
-function calculateHakiHaka(orders: GroupedOrder[]) {
+function calculateQueuePriorityAgeScore(orders: GroupedOrder[], now: number) {
   if (orders.length === 0) {
     return 0;
   }
 
-  const now = Date.now();
   let score = 0;
   let totalWeight = 0;
 
   orders.forEach((order, index) => {
-    const ageMinutes = Math.max(0, (now - new Date(order.orderTime).getTime()) / 60_000);
+    const ageMinutes = getAgeMinutes(order.orderTime, now) ?? 0;
     const weight = order.lot;
     const queueScore = Math.max(0, Math.min(100, 100 - index * 0.5));
     const ageScore = Math.max(0, Math.min(100, ageMinutes * 2));
-    const sizeScore = order.isJumbo ? 50 : 100;
+    const sizeScore = order.isLargeOrder ? 50 : 100;
     const orderScore = queueScore * 0.5 + ageScore * 0.3 + sizeScore * 0.2;
 
     score += orderScore * weight;
@@ -135,60 +148,59 @@ function calculateHakiHaka(orders: GroupedOrder[]) {
   return Math.max(0, Math.min(100, Math.round(score / totalWeight)));
 }
 
-function calculateSmartMoneyFlow(orders: GroupedOrder[], totalLot: number) {
+function calculateLargeQueueShare(orders: GroupedOrder[], totalLot: number) {
   if (!totalLot) {
     return 0;
   }
 
-  const jumboLot = orders
-    .filter((order) => order.isJumbo)
+  const largeOrderLot = orders
+    .filter((order) => order.isLargeOrder)
     .reduce((sum, order) => sum + order.lot, 0);
 
-  return Math.min(100, Math.round((jumboLot / totalLot) * 100));
+  return Math.min(100, Math.round((largeOrderLot / totalLot) * 100));
 }
 
-function calculateSpoofingIndex(orders: GroupedOrder[], totalLot: number) {
+function calculateDisplayAnomalyScore(orders: GroupedOrder[], totalLot: number) {
   if (!totalLot) {
     return 0;
   }
 
-  const fakeLot = orders
-    .filter((order) => order.isFake)
+  const anomalyLot = orders
+    .filter((order) => order.isDisplayAnomaly)
     .reduce((sum, order) => sum + order.lot, 0);
 
-  const fakeCount = orders.filter((order) => order.isFake).length;
+  const anomalyCount = orders.filter((order) => order.isDisplayAnomaly).length;
   const totalCount = orders.length || 1;
-  const volumeScore = (fakeLot / totalLot) * 100;
-  const countScore = (fakeCount / totalCount) * 100;
+  const volumeScore = (anomalyLot / totalLot) * 100;
+  const countScore = (anomalyCount / totalCount) * 100;
 
   return Math.min(100, Math.round(volumeScore * 0.7 + countScore * 0.3));
 }
 
-function detectFakeOrders(orders: GroupedOrder[], analysis: OrderAnalysis) {
-  const now = Date.now();
-
+function detectDisplayAnomalies(orders: GroupedOrder[], analysis: OrderAnalysis, now: number) {
   return orders.map((order) => {
-    const ageMinutes = (now - new Date(order.orderTime).getTime()) / 60_000;
+    const ageMinutes = getAgeMinutes(order.orderTime, now);
     const isSafeQueue = order.queue <= 50;
     const isVeryLarge = order.lot > analysis.avgLot * 5;
-    const isRecent = ageMinutes < 3;
-    const isVeryRecent = ageMinutes < 1;
+    const isRecent = ageMinutes !== null && ageMinutes < 3;
+    const isVeryRecent = ageMinutes !== null && ageMinutes < 1;
     const isBackOfQueue = order.queue > 50;
     const isRoundNumber = order.lot % 1000 === 0 && order.lot >= 1000;
     const isManyIdentical = order.count > 5;
     const isExtremelyLarge = order.lot > analysis.avgLot * 10;
 
-    const isSuspiciousBackOrder = isVeryLarge && isRecent && isBackOfQueue;
-    const isManipulativePattern = isManyIdentical && isRoundNumber && !isSafeQueue;
-    const isFakeWall = isExtremelyLarge && isVeryRecent && order.queue > 20;
+    const isRecentLargeBackOrder = isVeryLarge && isRecent && isBackOfQueue;
+    const isRepeatedRoundPattern = isManyIdentical && isRoundNumber && !isSafeQueue;
+    const isRecentExtremeWall = isExtremelyLarge && isVeryRecent && order.queue > 20;
 
-    order.isFake = (isSuspiciousBackOrder || isManipulativePattern || isFakeWall) && !isSafeQueue;
-    order.isJumbo = order.lot > analysis.avgLot * 5;
+    order.isDisplayAnomaly =
+      (isRecentLargeBackOrder || isRepeatedRoundPattern || isRecentExtremeWall) && !isSafeQueue;
+    order.isLargeOrder = order.lot > analysis.avgLot * 5;
     return order;
   });
 }
 
-export function analyzeOrderQueue(orders: OrderQueueItem[], price: number) {
+export function analyzeOrderQueue(orders: OrderQueueItem[], price: number, now = Date.now()) {
   if (orders.length === 0) {
     return {
       grouped: [],
@@ -196,12 +208,12 @@ export function analyzeOrderQueue(orders: OrderQueueItem[], price: number) {
         totalLot: 0,
         totalValue: 0,
         avgLot: 0,
-        jumboCount: 0,
-        fakeCount: 0,
-        hakiScore: 0,
-        smartMoneyFlow: 0,
-        spoofingIndex: 0,
-        queueStability: 0,
+        largeOrderCount: 0,
+        displayAnomalyCount: 0,
+        queuePriorityAgeScore: 0,
+        largeQueueShare: 0,
+        displayAnomalyScore: 0,
+        agedDisplayedLotShare: 0,
       } satisfies OrderAnalysis,
     };
   }
@@ -214,27 +226,27 @@ export function analyzeOrderQueue(orders: OrderQueueItem[], price: number) {
     totalLot,
     totalValue,
     avgLot,
-    jumboCount: 0,
-    fakeCount: 0,
-    hakiScore: 0,
-    smartMoneyFlow: 0,
-    spoofingIndex: 0,
-    queueStability: 0,
+    largeOrderCount: 0,
+    displayAnomalyCount: 0,
+    queuePriorityAgeScore: 0,
+    largeQueueShare: 0,
+    displayAnomalyScore: 0,
+    agedDisplayedLotShare: 0,
   };
 
   let grouped = groupSimilarOrders(orders, price);
-  grouped = detectFakeOrders(grouped, analysis);
+  grouped = detectDisplayAnomalies(grouped, analysis, now);
 
   const topQueues = grouped.filter((order) => order.queue <= 5).sort((left, right) => left.queue - right.queue);
   const restQueues = grouped.filter((order) => order.queue > 5).sort((left, right) => right.lot - left.lot);
   grouped = [...topQueues, ...restQueues];
 
-  analysis.jumboCount = grouped.filter((order) => order.isJumbo).length;
-  analysis.fakeCount = grouped.filter((order) => order.isFake).length;
-  analysis.hakiScore = calculateHakiHaka(grouped);
-  analysis.smartMoneyFlow = calculateSmartMoneyFlow(grouped, totalLot);
-  analysis.spoofingIndex = calculateSpoofingIndex(grouped, totalLot);
-  analysis.queueStability = calculateQueueStability(grouped);
+  analysis.largeOrderCount = grouped.filter((order) => order.isLargeOrder).length;
+  analysis.displayAnomalyCount = grouped.filter((order) => order.isDisplayAnomaly).length;
+  analysis.queuePriorityAgeScore = calculateQueuePriorityAgeScore(grouped, now);
+  analysis.largeQueueShare = calculateLargeQueueShare(grouped, totalLot);
+  analysis.displayAnomalyScore = calculateDisplayAnomalyScore(grouped, totalLot);
+  analysis.agedDisplayedLotShare = calculateAgedDisplayedLotShare(grouped, now);
 
   return { grouped, analysis };
 }

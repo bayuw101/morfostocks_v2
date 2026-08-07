@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { retryCollectorTask } from "@/features/collectors/shared/stockbit-collector";
 import type { DataPlatformRepositories } from "@/features/data-platform/repositories";
 import { buildOwnershipHolderKey } from "@/features/ownership/ownership-investor-key";
-import { parseOwnershipPdfBuffer } from "@/features/ownership/ownership-pdf-parser";
+import { parseOwnershipXlsxBuffer } from "@/features/ownership/ownership-xlsx-parser";
 import type {
   OwnershipChange,
   OwnershipChangeSummary,
@@ -211,12 +211,12 @@ export async function syncOwnershipUpload(params: {
   repositories: Pick<DataPlatformRepositories, "reference" | "ownership">;
 }): Promise<SyncOwnershipUploadResult> {
   try {
-    const normalizedFileName = params.fileName.trim() || "ownership-upload.pdf";
+    const normalizedFileName = params.fileName.trim() || "ownership-upload.xlsx";
 
-    if (!normalizedFileName.toLowerCase().endsWith(".pdf")) {
+    if (!normalizedFileName.toLowerCase().endsWith(".xlsx")) {
       return {
         ok: false,
-        error: "Manual ownership upload hanya menerima file PDF.",
+        error: "Manual ownership upload hanya menerima file XLSX.",
       };
     }
 
@@ -239,7 +239,7 @@ export async function syncOwnershipUpload(params: {
     }
 
     const parsedSnapshot = await retryCollectorTask(
-      () => parseOwnershipPdfBuffer(params.buffer),
+      async () => parseOwnershipXlsxBuffer(params.buffer),
       {
         maxAttempts: 2,
       },

@@ -101,7 +101,9 @@ export async function GET(request: Request) {
           brokerCode: String(
             order.broker_code || formattedExchangeOrderNumber || order.exchange_order_number || "UNKNOWN",
           ),
-          orderTime: String(order.time || order.order_time || order.created_at || new Date().toISOString()),
+          orderTime: order.time || order.order_time || order.created_at
+            ? String(order.time || order.order_time || order.created_at)
+            : null,
           status: String(order.status || "OPEN"),
         };
       })

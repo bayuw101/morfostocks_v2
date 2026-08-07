@@ -6,7 +6,6 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
-import { SectionHeading } from "@/components/ui/section-heading";
 import { SelectField } from "@/components/ui/select-field";
 import { MiniTabs, MiniTabsList, MiniTabsTrigger } from "@/components/ui/mini-tabs";
 import { TextField } from "@/components/ui/text-field";
@@ -15,11 +14,11 @@ import type { TechnicalScreenerResponse } from "@/features/stock-detail/technica
 import { StocksPicker } from "@/features/reference/components/stocks-picker";
 
 const LIMIT_OPTIONS = [
-  { label: "Top 50 rows", value: "50" },
-  { label: "Top 100 rows", value: "100" },
-  { label: "Top 200 rows", value: "200" },
-  { label: "Top 500 rows", value: "500" },
-  { label: "All rows", value: "all" },
+  { label: "Top 50", value: "50" },
+  { label: "Top 100", value: "100" },
+  { label: "Top 200", value: "200" },
+  { label: "Top 500", value: "500" },
+  { label: "All", value: "all" },
 ];
 
 type StatusFilter = "live" | "good-entry" | "bullish" | "overpriced" | "avoid";
@@ -179,89 +178,30 @@ export function StockAnalysisWorkspace() {
 
   const coverageLabel = React.useMemo(() => {
     if (!data?.coverage.latestDate) {
-      return "Tanggal terakhir belum tersedia";
+      return "Tanggal belum tersedia";
     }
 
     return data.coverage.latestDate;
   }, [data?.coverage.latestDate]);
 
   return (
-    <div className="space-y-6">
-      <SectionHeading
-        eyebrow="Analysis"
-        title="Technical Analysis"
-        description="Screener teknikal harian berbasis trend, momentum, volume, foreign flow, dan kedekatan harga ke support-resistance."
-        action={<Badge>V2 screener</Badge>}
-      />
-
-      <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-4">
-        <TextField
-          label="Search setup"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          helperText="Cari symbol, sektor, atau narasi setup."
-          prefix={<Search className="h-4 w-4" />}
-        />
-
-        <StocksPicker
-          label="Emitent filter"
-          value={selectedSymbols}
-          onChange={setSelectedSymbols}
-          helperText="Kosong berarti seluruh universe teknikal."
-          defaultSymbols={[]}
-          applyInitialSelection={false}
-        />
-
-        <SelectField
-          label="Sector"
-          value={selectedSector}
-          onChange={(event) => setSelectedSector(event.target.value)}
-          options={sectorOptions}
-          helperText="Bandingkan setup di sektor yang sama."
-        />
-
-        <SelectField
-          label="Row limit"
-          value={limit}
-          onChange={(event) => setLimit(event.target.value)}
-          options={LIMIT_OPTIONS}
-          helperText="Batasi kandidat yang tampil di table."
-        />
-      </div>
-
-      <div className="flex flex-col items-start justify-between gap-4 rounded-[20px] border border-[color:var(--border)] bg-[color:var(--surface)] p-2.5 shadow-[0_4px_16px_rgba(18,34,57,0.03)] xl:flex-row xl:items-center">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-2">
-          <div className="flex items-center gap-3">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-              Filter
-            </span>
-            <MiniTabs value={statusFilter} defaultValue="live" onValueChange={(value) => setStatusFilter(value as StatusFilter)}>
-              <MiniTabsList className="flex-wrap">
-                <MiniTabsTrigger value="live">Live Setups</MiniTabsTrigger>
-                <MiniTabsTrigger value="good-entry">Good Entry</MiniTabsTrigger>
-                <MiniTabsTrigger value="bullish">Bullish</MiniTabsTrigger>
-                <MiniTabsTrigger value="overpriced">Overpriced</MiniTabsTrigger>
-                <MiniTabsTrigger value="avoid">Avoid</MiniTabsTrigger>
-              </MiniTabsList>
-            </MiniTabs>
+    <div className="space-y-3">
+      {/* ─── Compact header ─── */}
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-2">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
+              Analysis
+            </p>
+            <Badge variant="shell" className="bg-[color:var(--surface-subtle)] px-1.5 py-0.5 text-[9px] text-[color:var(--muted-foreground)] ring-[color:var(--border)]">
+              V2
+            </Badge>
           </div>
-
-          <div className="flex items-center gap-3">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-              Sort
-            </span>
-            <MiniTabs value={sortMode} defaultValue="score" onValueChange={(value) => setSortMode(value as SortMode)}>
-              <MiniTabsList>
-                <MiniTabsTrigger value="score">Score</MiniTabsTrigger>
-                <MiniTabsTrigger value="dip">Dip Buy</MiniTabsTrigger>
-                <MiniTabsTrigger value="momentum">Momentum</MiniTabsTrigger>
-                <MiniTabsTrigger value="foreign">Foreign</MiniTabsTrigger>
-              </MiniTabsList>
-            </MiniTabs>
-          </div>
+          <h2 className="font-display text-lg font-semibold tracking-tight text-[color:var(--foreground)] md:text-xl">
+            Technical Analysis
+          </h2>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Badge variant="shell" className="hidden lg:inline-flex">{coverageLabel}</Badge>
           <Badge variant="shell" className="hidden lg:inline-flex">{filteredRows.length} rows</Badge>
           <Badge variant="success">{goodEntryCount} good entry</Badge>
@@ -279,6 +219,72 @@ export function StockAnalysisWorkspace() {
         </div>
       </div>
 
+      {/* ─── Filters: 4-col compact ─── */}
+      <div className="grid items-start gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        <TextField
+          label="Search setup"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          prefix={<Search className="h-4 w-4" />}
+        />
+
+        <StocksPicker
+          label="Emitent filter"
+          value={selectedSymbols}
+          onChange={setSelectedSymbols}
+          defaultSymbols={[]}
+          applyInitialSelection={false}
+        />
+
+        <SelectField
+          label="Sector"
+          value={selectedSector}
+          onChange={(event) => setSelectedSector(event.target.value)}
+          options={sectorOptions}
+        />
+
+        <SelectField
+          label="Row limit"
+          value={limit}
+          onChange={(event) => setLimit(event.target.value)}
+          options={LIMIT_OPTIONS}
+        />
+      </div>
+
+      {/* ─── Filter & Sort tabs: single dense bar ─── */}
+      <div className="flex flex-col items-start justify-between gap-2 rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] p-2 shadow-[0_2px_8px_rgba(18,34,57,0.02)] xl:flex-row xl:items-center">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1">
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
+              Filter
+            </span>
+            <MiniTabs value={statusFilter} defaultValue="live" onValueChange={(value) => setStatusFilter(value as StatusFilter)}>
+              <MiniTabsList className="flex-wrap">
+                <MiniTabsTrigger value="live">Live</MiniTabsTrigger>
+                <MiniTabsTrigger value="good-entry">Good Entry</MiniTabsTrigger>
+                <MiniTabsTrigger value="bullish">Bullish</MiniTabsTrigger>
+                <MiniTabsTrigger value="overpriced">Overpriced</MiniTabsTrigger>
+                <MiniTabsTrigger value="avoid">Avoid</MiniTabsTrigger>
+              </MiniTabsList>
+            </MiniTabs>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
+              Sort
+            </span>
+            <MiniTabs value={sortMode} defaultValue="score" onValueChange={(value) => setSortMode(value as SortMode)}>
+              <MiniTabsList>
+                <MiniTabsTrigger value="score">Score</MiniTabsTrigger>
+                <MiniTabsTrigger value="dip">Dip Buy</MiniTabsTrigger>
+                <MiniTabsTrigger value="momentum">Momentum</MiniTabsTrigger>
+                <MiniTabsTrigger value="foreign">Foreign</MiniTabsTrigger>
+              </MiniTabsList>
+            </MiniTabs>
+          </div>
+        </div>
+      </div>
+
       {error ? (
         <Alert
           tone="error"
@@ -288,9 +294,9 @@ export function StockAnalysisWorkspace() {
       ) : null}
 
       {loading && !data ? (
-        <Panel className="px-5 py-14 text-center">
-          <LoaderCircle className="mx-auto h-6 w-6 animate-spin text-[color:var(--brand-strong)]" />
-          <p className="mt-3 text-sm text-[color:var(--muted-foreground)]">
+        <Panel className="px-4 py-8 text-center">
+          <LoaderCircle className="mx-auto h-5 w-5 animate-spin text-[color:var(--brand-strong)]" />
+          <p className="mt-2 text-xs text-[color:var(--muted-foreground)]">
             Menyusun technical screener dari OHLC, volume, dan foreign flow terbaru.
           </p>
         </Panel>

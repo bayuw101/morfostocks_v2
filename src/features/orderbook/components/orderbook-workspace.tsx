@@ -10,8 +10,10 @@ import {
 } from "react";
 import {
   AlertCircle,
+  Copy,
   Pause,
   Play,
+  Download,
   RefreshCcw,
   SearchX,
   Star,
@@ -72,6 +74,28 @@ type OrderbookSnapshot = {
   offers: LiveMarketDepthLevel[];
   updatedAt: number;
   updateCount: number;
+};
+
+type OrderbookDiagnosticFrame = {
+  capturedAt: number;
+  symbol: string;
+  side: string;
+  receivedAt: number;
+  sourceTimestampRaw?: string;
+  serverTimestampRaw?: string;
+  sourceToReceiptMs?: number;
+  metadataField3?: number;
+  metadataField4?: number;
+  metadataField8?: number;
+  envelopeField?: number;
+  levelCount: number;
+  calculatedTotalOrders: number;
+  calculatedTotalVolume: number;
+  declaredTotalOrders?: number;
+  declaredTotalVolume?: number;
+  aggregateConsistent?: boolean;
+  snapshotIdentifierRaw?: string;
+  rawPayloadHex?: string;
 };
 
 type OrderQueuePayload = {
@@ -559,10 +583,10 @@ function QueueSection({
                 {order.valueFormatted}
               </span>
               <span className="text-right self-center flex items-center justify-end">
-                {order.isFake ? (
-                  <Badge className="h-4 min-h-0 border border-rose-300 bg-rose-100 px-1 py-0 text-[10px] leading-none text-rose-800">Fk</Badge>
-                ) : order.isJumbo ? (
-                  <Badge className="h-4 min-h-0 border border-amber-300 bg-amber-100 px-1 py-0 text-[10px] leading-none text-amber-800">Jm</Badge>
+                {order.isDisplayAnomaly ? (
+                  <Badge title="Displayed size/age pattern outlier; not proof of spoofing" className="h-4 min-h-0 border border-rose-300 bg-rose-100 px-1 py-0 text-[10px] leading-none text-rose-800">An</Badge>
+                ) : order.isLargeOrder ? (
+                  <Badge title="Large relative to this sampled queue" className="h-4 min-h-0 border border-amber-300 bg-amber-100 px-1 py-0 text-[10px] leading-none text-amber-800">Lg</Badge>
                 ) : (
                   <span className="text-[10px] font-medium text-[color:var(--foreground)]/68">
                     Cl
@@ -657,6 +681,7 @@ function QueueColumn({
 export function OrderbookWorkspace() {
   const searchParams = useSearchParams();
   const initSymbol = searchParams.get("symbol")?.toUpperCase()?.trim() ?? "";
+  const diagnosticsEnabled = searchParams.get("diagnostics") === "1";
 
   const initialSymbols = useMemo(() => {
     if (initSymbol) {
@@ -677,6 +702,8 @@ export function OrderbookWorkspace() {
   const [snapshots, setSnapshots] = useState<Record<string, OrderbookSnapshot>>({});
   const [queuePanels, setQueuePanels] = useState<Record<string, QueuePanelState>>({});
   const [starredStocks, setStarredStocks] = useState<string[]>([]);
+  const [diagnosticFrames, setDiagnosticFrames] = useState<OrderbookDiagnosticFrame[]>([]);
+  const [latestDecodeError, setLatestDecodeError] = useState<string | null>(null);
 
   useEffect(() => {
     const handleStorage = () => {
@@ -686,7 +713,9 @@ export function OrderbookWorkspace() {
           const parsed = JSON.parse(stored);
           setStarredStocks(Object.keys(parsed));
         }
-      } catch (e) {}
+      } catch {
+        setStarredStocks([]);
+      }
     };
     handleStorage();
     window.addEventListener("storage", handleStorage);
@@ -700,6 +729,7 @@ export function OrderbookWorkspace() {
 
   const { status, connect, disconnect, sendMessage, drainQueue } = useStockbitWebSocket({
     token: accessToken,
+    diagnostics: diagnosticsEnabled,
   });
 
   const clearQueueTimer = useCallback((key: string) => {
@@ -723,6 +753,8 @@ export function OrderbookWorkspace() {
     queueRequestVersionRef.current = {};
     setSnapshots({});
     setQueuePanels({});
+    setDiagnosticFrames([]);
+    setLatestDecodeError(null);
   }, [clearAllQueueTimers]);
 
   useEffect(() => {
@@ -888,73 +920,121 @@ export function OrderbookWorkspace() {
         return;
       }
 
-      let parsedFrames = 0;
-      let newestTimestamp = 0;
+      const snapshotUpdates: Array<{
+        symbol: string;
+        sideKey: "bids" | "offers";
+        levels: LiveMarketDepthLevel[];
+        timestamp: number;
+      }> = [];
+      const nextDiagnosticFrames: OrderbookDiagnosticFrame[] = [];
+      let nextDecodeError: string | null = null;
 
-      setSnapshots((current) => {
-        let next = current;
-        let changed = false;
-
-        for (const row of batch) {
-          if (typeof row.data !== "string") {
-            continue;
-          }
-
-          const parsed = MarketDataParser.parse(row.data);
-          if (!parsed || parsed.type !== "DEPTH") {
-            continue;
-          }
-
-          const symbol = parsed.symbol.trim().toUpperCase();
-          if (!activeSymbolsRef.current.has(symbol)) {
-            continue;
-          }
-
-          const sideKey = resolveDepthSide(parsed.side);
-          if (!sideKey) {
-            continue;
-          }
-
-          const levels = parsed.levels
-            .filter((level) => level.price > 0 && level.volume > 0)
-            .slice(0, ORDERBOOK_LEVEL_LIMIT);
-          const timestamp = typeof row.timestamp === "number" ? Number(row.timestamp) : Date.now();
-
-          if (!changed) {
-            next = { ...current };
-            changed = true;
-          }
-
-          const currentSnapshot = next[symbol] ?? {
-            symbol,
-            bids: [],
-            offers: [],
-            updatedAt: 0,
-            updateCount: 0,
-          };
-
-          next[symbol] = {
-            ...currentSnapshot,
-            [sideKey]: levels,
-            updatedAt: timestamp,
-            updateCount: currentSnapshot.updateCount + 1,
-          };
-
-          parsedFrames += 1;
-          newestTimestamp = Math.max(newestTimestamp, timestamp);
+      for (const row of batch) {
+        if (typeof row.data !== "string") {
+          continue;
         }
 
-        return changed ? next : current;
-      });
+        let parsed;
+        try {
+          parsed = MarketDataParser.parse(row.data, {
+            sourceTimestampRaw: row.sourceTimestampRaw,
+            serverTimestampRaw: row.serverTimestampRaw,
+            receivedAt: row.timestamp,
+          });
+        } catch (error) {
+          nextDecodeError = error instanceof Error ? error.message : "Depth parse failed";
+          continue;
+        }
+        if (!parsed || parsed.type !== "DEPTH") {
+          continue;
+        }
 
-      if (parsedFrames > 0) {
+        const symbol = parsed.symbol.trim().toUpperCase();
+        if (!activeSymbolsRef.current.has(symbol)) {
+          continue;
+        }
+
+        const sideKey = resolveDepthSide(parsed.side);
+        if (!sideKey) {
+          continue;
+        }
+
+        const timestamp = row.timestamp;
+        snapshotUpdates.push({
+          symbol,
+          sideKey,
+          levels: parsed.levels
+            .filter((level) => level.price > 0 && level.volume > 0)
+            .slice(0, ORDERBOOK_LEVEL_LIMIT),
+          timestamp,
+        });
+
+        if (diagnosticsEnabled) {
+          const sourceTimestamp = parsed.sourceTimestampRaw
+            ? Date.parse(parsed.sourceTimestampRaw)
+            : Number.NaN;
+          nextDiagnosticFrames.push({
+            capturedAt: Date.now(),
+            symbol,
+            side: parsed.side ?? "UNKNOWN",
+            receivedAt: timestamp,
+            sourceTimestampRaw: parsed.sourceTimestampRaw,
+            serverTimestampRaw: parsed.serverTimestampRaw,
+            sourceToReceiptMs: Number.isFinite(sourceTimestamp)
+              ? timestamp - sourceTimestamp
+              : undefined,
+            metadataField3: row.metadataField3,
+            metadataField4: row.metadataField4,
+            metadataField8: row.metadataField8,
+            envelopeField: row.envelopeField,
+            levelCount: parsed.levels.length,
+            calculatedTotalOrders: parsed.calculatedTotalOrders,
+            calculatedTotalVolume: parsed.calculatedTotalVolume,
+            declaredTotalOrders: parsed.declaredTotalOrders,
+            declaredTotalVolume: parsed.declaredTotalVolume,
+            aggregateConsistent: parsed.aggregateConsistent,
+            snapshotIdentifierRaw: parsed.snapshotIdentifierRaw,
+            rawPayloadHex: row.rawPayloadHex,
+          });
+        }
+      }
+
+      if (snapshotUpdates.length > 0) {
+        setSnapshots((current) => {
+          const next = { ...current };
+          for (const update of snapshotUpdates) {
+            const currentSnapshot = next[update.symbol] ?? {
+              symbol: update.symbol,
+              bids: [],
+              offers: [],
+              updatedAt: 0,
+              updateCount: 0,
+            };
+            next[update.symbol] = {
+              ...currentSnapshot,
+              [update.sideKey]: update.levels,
+              updatedAt: update.timestamp,
+              updateCount: currentSnapshot.updateCount + 1,
+            };
+          }
+          return next;
+        });
+      }
+
+      if (diagnosticsEnabled && nextDiagnosticFrames.length > 0) {
+        setDiagnosticFrames((frames) =>
+          [...frames, ...nextDiagnosticFrames].slice(-200),
+        );
+      }
+      if (diagnosticsEnabled && nextDecodeError) {
+        setLatestDecodeError(nextDecodeError);
       }
     }, QUEUE_DRAIN_INTERVAL_MS);
 
     return () => {
       window.clearInterval(timer);
     };
-  }, [clearAllQueueTimers, drainQueue, isPlaying]);
+  }, [clearAllQueueTimers, diagnosticsEnabled, drainQueue, isPlaying]);
 
   const fetchQueueForTarget = useCallback(
     async (target: QueueTarget) => {
@@ -1025,12 +1105,12 @@ export function OrderbookWorkspace() {
                   totalLot: 0,
                   totalValue: 0,
                   avgLot: 0,
-                  jumboCount: 0,
-                  fakeCount: 0,
-                  hakiScore: 0,
-                  smartMoneyFlow: 0,
-                  spoofingIndex: 0,
-                  queueStability: 0,
+                  largeOrderCount: 0,
+                  displayAnomalyCount: 0,
+                  queuePriorityAgeScore: 0,
+                  largeQueueShare: 0,
+                  displayAnomalyScore: 0,
+                  agedDisplayedLotShare: 0,
                 },
             },
           },
@@ -1208,6 +1288,42 @@ export function OrderbookWorkspace() {
     });
   }, [isPlaying, scheduleQueueRefresh, snapshots, status, symbols]);
 
+  const buildDiagnosticExport = useCallback(() => JSON.stringify({
+    exportedAt: new Date().toISOString(),
+    websocketStatus: status,
+    symbols,
+    frameCount: diagnosticFrames.length,
+    latestDecodeError,
+    frames: diagnosticFrames,
+  }, null, 2), [diagnosticFrames, latestDecodeError, status, symbols]);
+
+  const handleCopyDiagnostics = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(buildDiagnosticExport());
+      toast({
+        title: "Diagnostics copied",
+        description: `${diagnosticFrames.length} orderbook frames copied as JSON.`,
+        tone: "success",
+      });
+    } catch (error) {
+      toast({
+        title: "Copy diagnostics failed",
+        description: error instanceof Error ? error.message : "Clipboard unavailable",
+        tone: "error",
+      });
+    }
+  }, [buildDiagnosticExport, diagnosticFrames.length, toast]);
+
+  const handleDownloadDiagnostics = useCallback(() => {
+    const blob = new Blob([buildDiagnosticExport()], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `orderbook-diagnostics-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }, [buildDiagnosticExport]);
+
   const handleSymbolsChange = useCallback(
     (nextSymbols: string[]) => {
       const normalized = Array.from(
@@ -1335,6 +1451,62 @@ export function OrderbookWorkspace() {
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto p-4">
+        {diagnosticsEnabled ? (
+          <Panel className="mb-4 overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--border)] px-4 py-3">
+              <div>
+                <div className="text-xs font-bold uppercase tracking-[0.14em] text-[color:var(--foreground)]">
+                  Feed Diagnostics
+                </div>
+                <div className="mt-1 text-[10px] text-[color:var(--muted-foreground)]">
+                  In-memory only · capped at 200 decoded depth frames · unknown protobuf fields remain neutral
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge className="border border-[color:var(--border)] bg-[color:var(--surface-subtle)] text-[color:var(--foreground)]">
+                  {diagnosticFrames.length}/200 frames
+                </Badge>
+                <Button size="sm" variant="secondary" onClick={handleCopyDiagnostics} disabled={diagnosticFrames.length === 0} className="h-8 gap-1.5 text-[11px]">
+                  <Copy className="h-3.5 w-3.5" /> Copy
+                </Button>
+                <Button size="sm" variant="secondary" onClick={handleDownloadDiagnostics} disabled={diagnosticFrames.length === 0} className="h-8 gap-1.5 text-[11px]">
+                  <Download className="h-3.5 w-3.5" /> Download
+                </Button>
+              </div>
+            </div>
+            <div className="grid gap-2 p-3 text-[10px] md:grid-cols-2 xl:grid-cols-4">
+              {diagnosticFrames.slice(-4).reverse().map((frame, index) => (
+                <div key={`${frame.capturedAt}-${frame.symbol}-${frame.side}-${index}`} className="rounded-lg border border-[color:var(--border)] bg-[color:var(--surface-subtle)] p-2 font-mono">
+                  <div className="flex items-center justify-between font-sans font-bold">
+                    <span>{frame.symbol} {frame.side}</span>
+                    <span className={frame.aggregateConsistent === false ? "text-rose-600" : "text-emerald-600"}>
+                      {frame.aggregateConsistent === undefined ? "no trailer" : frame.aggregateConsistent ? "consistent" : "mismatch"}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-[color:var(--muted-foreground)]">levels {frame.levelCount} · envelope {frame.envelopeField ?? "-"}</div>
+                  <div className="text-[color:var(--muted-foreground)]">meta {frame.metadataField3 ?? "-"}/{frame.metadataField4 ?? "-"}/{frame.metadataField8 ?? "-"}</div>
+                  <div className="text-[color:var(--muted-foreground)]">source→receipt {frame.sourceToReceiptMs === undefined ? "-" : `${frame.sourceToReceiptMs.toFixed(3)}ms`}</div>
+                  <div className="truncate text-[color:var(--muted-foreground)]" title={frame.sourceTimestampRaw}>source {frame.sourceTimestampRaw ?? "-"}</div>
+                  <div className="truncate text-[color:var(--muted-foreground)]" title={frame.serverTimestampRaw}>server {frame.serverTimestampRaw ?? "-"}</div>
+                  <div className="text-[color:var(--muted-foreground)]">orders {frame.calculatedTotalOrders}/{frame.declaredTotalOrders ?? "-"}</div>
+                  <div className="text-[color:var(--muted-foreground)]">shares {frame.calculatedTotalVolume}/{frame.declaredTotalVolume ?? "-"}</div>
+                  <div className="truncate text-[color:var(--muted-foreground)]" title={frame.snapshotIdentifierRaw}>id {frame.snapshotIdentifierRaw ?? "-"}</div>
+                </div>
+              ))}
+              {diagnosticFrames.length === 0 ? (
+                <div className="col-span-full py-4 text-center text-[color:var(--muted-foreground)]">
+                  Start the stream to capture bounded diagnostic frames.
+                </div>
+              ) : null}
+            </div>
+            {latestDecodeError ? (
+              <div className="border-t border-[color:var(--border)] bg-rose-500/5 px-4 py-2 text-[10px] text-rose-700">
+                Latest decode error: {latestDecodeError}
+              </div>
+            ) : null}
+          </Panel>
+        ) : null}
+
         {symbolRows.length === 0 ? (
           <Panel className="m-4 flex min-h-[220px] flex-col items-center justify-center gap-3 px-6 py-10 text-center">
             <SearchX className="h-10 w-10 text-[color:var(--muted-foreground)]" />

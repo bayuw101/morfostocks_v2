@@ -16,14 +16,42 @@ const OWNERSHIP_IGNORED_NAME_TOKENS = new Set([
   "HJ",
 ]);
 
+const OWNERSHIP_INVESTOR_ALIAS_PATTERNS: Array<[RegExp, string]> = [
+  [/^TELEKOMUNIKASI INDONESIA$/, "TELKOM INDONESIA"],
+  [/^TELKOM INDONESIA$/, "TELKOM INDONESIA"],
+  [/^TASPEN$/, "TASPEN"],
+  [/^(PT )?TASPEN( PERSERO)?$/, "TASPEN"],
+  [/^NIVEN HOLDINGS? LIMITED$/, "NIVEN HOLDING LIMITED"],
+  [/^UBS AG HONG\s*KONG$/, "UBS AG HONGKONG"],
+  [/^SINTAWAT[YI] KUSTADY$/, "SINTAWATI KUSTADY"],
+  [/^UOB KAY HIAN (PRIVATE LIMITED|PTE (LTD|LIMITED))$/, "UOB KAY HIAN"],
+  [/^REIGNWOOD INTERNATIONAL INVESTMENT GROUP COMPANY (LIMITED|LTD)$/, "REIGNWOOD INTERNATIONAL INVESTMENT GROUP"],
+  [/^GLAS TRUST (SINGAPORE (LTD|LIMITED)|S (LTD|LIMITED))$/, "GLAS TRUST"],
+];
+
+function applyOwnershipInvestorAliases(value: string) {
+  for (const [pattern, replacement] of OWNERSHIP_INVESTOR_ALIAS_PATTERNS) {
+    if (pattern.test(value)) {
+      return replacement;
+    }
+  }
+
+  return value;
+}
+
 function getOwnershipInvestorTokens(value: string) {
   const asciiLike = value
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "");
 
-  const tokenSource = asciiLike
-    .replace(/[^\p{L}\s]+/gu, " ")
-    .toUpperCase();
+  const tokenSource = applyOwnershipInvestorAliases(
+    asciiLike
+      .replace(/[^\p{L}\s]+/gu, " ")
+      .toUpperCase()
+      .replace(/\bLTD\b/g, "LIMITED")
+      .replace(/\bHONG KONG\b/g, "HONGKONG")
+      .replace(/\bHOLDINGS\b/g, "HOLDING"),
+  );
 
   const tokens = normalizeWhitespace(tokenSource)
     .split(" ")

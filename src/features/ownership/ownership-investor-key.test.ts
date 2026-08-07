@@ -50,4 +50,22 @@ describe("ownership investor key", () => {
     expect(buildOwnershipInvestorDisplayName("LO KHENG HONG. DRS")).toBe("LO KHENG HONG");
     expect(buildOwnershipInvestorDisplayName("DRS LO KHENG HONG")).toBe("LO KHENG HONG");
   });
+
+  it("maps known IDX holder aliases to stable canonical keys", () => {
+    expect(buildOwnershipInvestorNameKey("TELEKOMUNIKASI INDONESIA")).toBe(
+      buildOwnershipInvestorNameKey("TELKOM INDONESIA"),
+    );
+    expect(buildOwnershipInvestorNameKey("PT TASPEN PERSERO")).toBe(
+      buildOwnershipInvestorNameKey("TASPEN"),
+    );
+    expect(buildOwnershipInvestorNameKey("NIVEN HOLDINGS LIMITED")).toBe(
+      buildOwnershipInvestorNameKey("NIVEN HOLDING LIMITED"),
+    );
+    expect(buildOwnershipInvestorNameKey("UBS AG HONG KONG")).toBe(
+      buildOwnershipInvestorNameKey("UBS AG HONGKONG"),
+    );
+    expect(buildOwnershipInvestorNameKey("SINTAWATY KUSTADY")).toBe(
+      buildOwnershipInvestorNameKey("SINTAWATI KUSTADY"),
+    );
+  });
 });

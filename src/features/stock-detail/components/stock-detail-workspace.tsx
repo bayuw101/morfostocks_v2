@@ -1,13 +1,7 @@
 "use client";
 
 import * as React from "react";
-import {
-  ArrowLeft,
-  Factory,
-  Landmark,
-  Sigma,
-  Waves,
-} from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Panel } from "@/components/ui/panel";
@@ -68,34 +62,34 @@ function getTrendClass(trend: "Bullish" | "Bearish" | "Neutral") {
 
 function describeVolumeSpike(volumeSpike: number | null | undefined) {
   if (volumeSpike === null || volumeSpike === undefined || Number.isNaN(volumeSpike)) {
-    return "Volume belum memberi konfirmasi kuat di atas rata-rata 20 hari.";
+    return "No volume confirmation";
   }
 
   if (volumeSpike >= 2) {
-    return `Volume ${volumeSpike.toFixed(1)}x di atas rata-rata 20 hari, jadi perhatian pasar sedang naik.`;
+    return `${volumeSpike.toFixed(1)}x above 20d avg`;
   }
 
   if (volumeSpike >= 1.2) {
-    return `Volume ${volumeSpike.toFixed(1)}x rata-rata 20 hari, cukup sehat untuk follow-through awal.`;
+    return `${volumeSpike.toFixed(1)}x avg — healthy`;
   }
 
-  return `Volume baru ${volumeSpike.toFixed(1)}x rata-rata 20 hari, jadi konfirmasi belum terlalu agresif.`;
+  return `${volumeSpike.toFixed(1)}x avg — weak`;
 }
 
 function describeForeignFlow(netForeign: number | null | undefined) {
   if (netForeign === null || netForeign === undefined || Number.isNaN(netForeign)) {
-    return "Foreign flow belum tersedia untuk sesi terbaru.";
+    return "No flow data";
   }
 
   if (netForeign > 1_000_000_000) {
-    return `Foreign masih akumulasi ${formatSignedCompactNumber(netForeign)} pada sesi terakhir.`;
+    return `Accumulation ${formatSignedCompactNumber(netForeign)}`;
   }
 
   if (netForeign < -1_000_000_000) {
-    return `Foreign masih distribusi ${formatSignedCompactNumber(netForeign)}, jadi bias jangka pendek perlu hati-hati.`;
+    return `Distribution ${formatSignedCompactNumber(netForeign)}`;
   }
 
-  return `Foreign relatif campuran di ${formatSignedCompactNumber(netForeign)}, jadi harga lebih banyak ditentukan kualitas struktur.`;
+  return `Mixed ${formatSignedCompactNumber(netForeign)}`;
 }
 
 function buildStructureRead(params: {
@@ -120,7 +114,7 @@ function buildStructureRead(params: {
   ) {
     return {
       value: "EMA stack bullish",
-      detail: "Harga berada di atas EMA20, EMA50, dan EMA200. Struktur utama masih rapi.",
+      detail: "Price > EMA20 > EMA50 > EMA200",
       tone: "text-emerald-600",
     };
   }
@@ -136,22 +130,22 @@ function buildStructureRead(params: {
   ) {
     return {
       value: "Trend menengah sehat",
-      detail: "Harga masih dijaga EMA20 dan EMA50, tetapi stack jangka panjang belum sepenuhnya ideal.",
+      detail: "Above EMA20 & EMA50, stack incomplete",
       tone: "text-sky-700",
     };
   }
 
   if (latestPrice !== null && ema20 !== null && ema20 !== undefined && latestPrice < ema20) {
     return {
-      value: "Di bawah EMA20",
-      detail: "Harga sedang kehilangan momentum pendek sehingga butuh reclaim lebih dulu.",
+      value: "Below EMA20",
+      detail: "Lost short-term momentum",
       tone: "text-rose-600",
     };
   }
 
   return {
-    value: "Structure mixed",
-    detail: "Data EMA belum lengkap atau alignment trend belum memberi bias yang jelas.",
+    value: "Mixed structure",
+    detail: "EMA data incomplete or no clear bias",
     tone: "text-[color:var(--foreground)]",
   };
 }
@@ -164,31 +158,31 @@ function buildEntryRead(params: {
 
   if (distanceToSupportPct === null || distanceToSupportPct === undefined) {
     return {
-      value: "Entry map belum penuh",
-      detail: "Support dinamis belum cukup jelas, jadi entry perlu mengandalkan konfirmasi manual.",
+      value: "No support map",
+      detail: "Manual confirmation needed",
       tone: "text-[color:var(--foreground)]",
     };
   }
 
   if (distanceToSupportPct <= 2.5) {
     return {
-      value: "Dekat support",
-      detail: `Harga hanya ${distanceToSupportPct.toFixed(1)}% di atas support dan masih efisien untuk dipantau.`,
+      value: "Near support",
+      detail: `${distanceToSupportPct.toFixed(1)}% above support`,
       tone: "text-emerald-600",
     };
   }
 
   if (distanceToSupportPct <= 5) {
     return {
-      value: "Masih cukup dekat",
-      detail: `Harga sudah ${distanceToSupportPct.toFixed(1)}% di atas support dengan room ${formatMetric(distanceToResistancePct)}% ke resistance.`,
+      value: "Moderately close",
+      detail: `${distanceToSupportPct.toFixed(1)}% above • ${formatMetric(distanceToResistancePct)}% to R`,
       tone: "text-sky-700",
     };
   }
 
   return {
-    value: "Mulai menjauh",
-    detail: `Harga sudah ${distanceToSupportPct.toFixed(1)}% di atas support, jadi efisiensi entry mulai menurun.`,
+    value: "Extended from support",
+    detail: `${distanceToSupportPct.toFixed(1)}% above — entry less efficient`,
     tone: "text-amber-600",
   };
 }
@@ -210,30 +204,30 @@ function buildMomentumRead(params: {
     macdHist >= 0
   ) {
     return {
-      value: "Momentum sehat",
-      detail: `RSI ${rsi.toFixed(1)} dan MACD ${macdHist.toFixed(2)} menunjukkan dorongan yang masih konstruktif.`,
+      value: "Healthy momentum",
+      detail: `RSI ${rsi.toFixed(1)} • MACD ${macdHist.toFixed(2)}`,
       tone: "text-emerald-600",
     };
   }
 
   if (rsi !== null && rsi !== undefined && rsi > 70) {
     return {
-      value: "Momentum panas",
-      detail: `RSI ${rsi.toFixed(1)} sudah tinggi. Setup masih bisa lanjut, tapi rawan pullback cepat.`,
+      value: "Hot momentum",
+      detail: `RSI ${rsi.toFixed(1)} — pullback risk`,
       tone: "text-amber-600",
     };
   }
 
   if (rsi !== null && rsi !== undefined && rsi < 40) {
     return {
-      value: "Masih pullback",
-      detail: `RSI ${rsi.toFixed(1)} masih rendah. Yang perlu dicari adalah re-acceleration, bukan sekadar pantulan tipis.`,
+      value: "Pullback phase",
+      detail: `RSI ${rsi.toFixed(1)} — seek re-acceleration`,
       tone: "text-rose-600",
     };
   }
 
   return {
-    value: "Momentum campuran",
+    value: "Mixed momentum",
     detail: `RSI ${formatMetric(rsi)} • MACD ${formatMetric(macdHist, 2)} • ${describeVolumeSpike(volumeSpike)}`,
     tone: "text-[color:var(--foreground)]",
   };
@@ -242,83 +236,36 @@ function buildMomentumRead(params: {
 function buildFlowRead(netForeign: number | null | undefined) {
   if (netForeign === null || netForeign === undefined || Number.isNaN(netForeign)) {
     return {
-      value: "Flow belum tersedia",
-      detail: "Belum ada pembacaan foreign flow sesi terakhir.",
+      value: "No flow data",
+      detail: "Foreign flow unavailable",
       tone: "text-[color:var(--foreground)]",
     };
   }
 
   if (netForeign > 1_000_000_000) {
     return {
-      value: "Foreign akumulasi",
-      detail: `${formatSignedCompactNumber(netForeign)} memberi konfirmasi tambahan untuk bias bullish jangka pendek.`,
+      value: "Foreign accumulation",
+      detail: `${formatSignedCompactNumber(netForeign)} bullish bias`,
       tone: "text-emerald-600",
     };
   }
 
   if (netForeign < -1_000_000_000) {
     return {
-      value: "Foreign distribusi",
-      detail: `${formatSignedCompactNumber(netForeign)} menjadi angin lawan, jadi follow-through perlu diamati lebih ketat.`,
+      value: "Foreign distribution",
+      detail: `${formatSignedCompactNumber(netForeign)} headwind`,
       tone: "text-rose-600",
     };
   }
 
   return {
-    value: "Flow campuran",
-    detail: `${formatSignedCompactNumber(netForeign)} belum cukup dominan, sehingga struktur harga jadi acuan utama.`,
+    value: "Mixed flow",
+    detail: `${formatSignedCompactNumber(netForeign)} — structure is primary`,
     tone: "text-[color:var(--foreground)]",
   };
 }
 
-function buildRiskRead(params: {
-  status: "Overpriced" | "Good Entry" | "Neutral" | "Avoid";
-  distanceToResistancePct: number | null | undefined;
-}) {
-  const { status, distanceToResistancePct } = params;
-
-  if (status === "Overpriced") {
-    return {
-      value: "Reward menipis",
-      detail: "Harga masih bisa naik, tetapi posisi sekarang menuntut sizing dan trigger yang lebih disiplin.",
-      tone: "text-rose-600",
-    };
-  }
-
-  if (status === "Avoid") {
-    return {
-      value: "Risk tinggi",
-      detail: "Validasi belum cukup kuat untuk menjadikan setup ini kandidat utama.",
-      tone: "text-rose-600",
-    };
-  }
-
-  if (distanceToResistancePct !== null && distanceToResistancePct !== undefined) {
-    if (distanceToResistancePct >= 8) {
-      return {
-        value: "Room masih lebar",
-        detail: `Masih ada sekitar ${distanceToResistancePct.toFixed(1)}% ruang ke resistance terdekat.`,
-        tone: "text-emerald-600",
-      };
-    }
-
-    if (distanceToResistancePct >= 4) {
-      return {
-        value: "Room masih cukup",
-        detail: `Masih ada ${distanceToResistancePct.toFixed(1)}% ruang ke resistance, tetapi tidak terlalu lapang.`,
-        tone: "text-sky-700",
-      };
-    }
-  }
-
-  return {
-    value: "Room mulai tipis",
-    detail: "Upside terdekat tidak terlalu lebar, jadi ekspektasi profit perlu lebih realistis.",
-    tone: "text-amber-600",
-  };
-}
-
-function ReadCard({
+function CompactReadCard({
   label,
   value,
   detail,
@@ -330,45 +277,21 @@ function ReadCard({
   tone?: string;
 }) {
   return (
-    <div className="flex h-full flex-col rounded-[22px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-4 py-4">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
+    <div className="flex h-full flex-col rounded-xl border border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-3 py-2.5">
+      <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
         {label}
       </p>
-      <p className={cn("mt-2 text-lg font-semibold text-[color:var(--foreground)]", tone)}>
+      <p className={cn("mt-1 text-sm font-bold leading-tight", tone)}>
         {value}
       </p>
-      <p className="mt-1 text-xs leading-5 text-[color:var(--muted-foreground)]">
+      <p className="mt-0.5 text-[11px] leading-4 text-[color:var(--muted-foreground)]">
         {detail}
       </p>
     </div>
   );
 }
 
-function SectionIntro({
-  label,
-  description,
-  aside,
-}: {
-  label: string;
-  description: string;
-  aside?: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-      <div className="space-y-1">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-          {label}
-        </p>
-        <p className="max-w-3xl text-sm leading-6 text-[color:var(--muted-foreground)]">
-          {description}
-        </p>
-      </div>
-      {aside ? <div className="shrink-0">{aside}</div> : null}
-    </div>
-  );
-}
-
-function LevelRow({
+function CompactLevelCard({
   label,
   value,
   detail,
@@ -380,16 +303,16 @@ function LevelRow({
   tone?: string;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 rounded-[20px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-4 py-4">
-      <div className="min-w-0">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
+    <div className="flex h-full items-center gap-3 rounded-xl border border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-3 py-2">
+      <div className="min-w-0 flex-1">
+        <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[color:var(--muted-foreground)]">
           {label}
         </p>
-        <p className="mt-1 text-xs leading-5 text-[color:var(--muted-foreground)]">
+        <p className="truncate text-[11px] leading-4 text-[color:var(--muted-foreground)]">
           {detail}
         </p>
       </div>
-      <p className={cn("shrink-0 font-mono text-lg font-semibold text-[color:var(--foreground)]", tone)}>
+      <p className={cn("shrink-0 font-mono text-sm font-bold", tone)}>
         {value}
       </p>
     </div>
@@ -400,23 +323,21 @@ function FundamentalScoreBlock({ card }: { card: StockDetailFundamentalScoreCard
   const tone = getScoreTone(card.color);
 
   return (
-    <div className={cn("h-full rounded-[22px] border px-4 py-4", tone.border)}>
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
-            {card.label}
-          </p>
-          <p className={cn("mt-2 text-3xl font-semibold", tone.score)}>
-            {card.score.toFixed(0)}
-          </p>
-        </div>
-        <span className={cn("rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em]", tone.badge)}>
+    <div className="flex h-full flex-col rounded-xl border border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-3 py-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[color:var(--muted-foreground)]">
+          {card.label}
+        </p>
+        <span className={cn("rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.12em]", tone.badge)}>
           {card.color}
         </span>
       </div>
-      <div className="mt-4 grid gap-1 text-xs">
+      <p className={cn("mt-1 text-lg font-bold leading-none", tone.score)}>
+        {card.score.toFixed(0)}
+      </p>
+      <div className="mt-2 grid gap-0.5 text-[11px]">
         {card.metrics.map((metric) => (
-          <div key={`${card.label}-${metric.label}`} className="flex items-center justify-between gap-3">
+          <div key={`${card.label}-${metric.label}`} className="flex items-center justify-between gap-2">
             <span className="text-[color:var(--muted-foreground)]">{metric.label}</span>
             <span className="font-mono font-semibold text-[color:var(--foreground)]">{metric.value}</span>
           </div>
@@ -468,10 +389,7 @@ export function StockDetailWorkspace({ initialData }: StockDetailWorkspaceProps)
   const status = technicalRow?.status ?? technicalSnapshot?.status ?? "Neutral";
   const trend = technicalRow?.trend ?? technicalSnapshot?.trend ?? "Neutral";
   const score = technicalRow?.score ?? technicalSnapshot?.score ?? 0;
-  const setupLabel = technicalRow?.setupLabel ?? "Technical map";
-  const summary =
-    technicalRow?.summary ??
-    "Ringkasan support, resistance, momentum, dan flow akan tampil saat data teknikal cukup.";
+
   const latestPrice = initialData.overview.latestPrice ?? technicalRow?.latestPrice ?? null;
   const dayChangePercentage =
     initialData.overview.dayChangePercentage ?? technicalRow?.changePct ?? null;
@@ -520,14 +438,7 @@ export function StockDetailWorkspace({ initialData }: StockDetailWorkspaceProps)
     ],
   );
   const flowRead = React.useMemo(() => buildFlowRead(netForeign), [netForeign]);
-  const riskRead = React.useMemo(
-    () =>
-      buildRiskRead({
-        status,
-        distanceToResistancePct,
-      }),
-    [distanceToResistancePct, status],
-  );
+
 
   const scoreCards = initialData.fundamental?.scores
     ? [
@@ -570,163 +481,87 @@ export function StockDetailWorkspace({ initialData }: StockDetailWorkspaceProps)
   }, [loadingBrokerCode, selectedBroker, brokerScope]);
 
   return (
-    <div className="space-y-6">
-      <Panel className="overflow-hidden">
-        <div className="grid xl:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="space-y-5 p-5 md:p-6">
-            <div className="flex items-start gap-4">
-              <Link
-                href={appRoutes.stockAnalysisBase}
-                className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--muted-foreground)] transition hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--foreground)]"
-              >
-                <ArrowLeft className="h-5 w-5" />
-              </Link>
-              <StockAvatar
-                symbol={initialData.stock.symbol}
-                iconUrl={initialData.stock.iconUrl}
-                className="h-16 w-16"
-                fallbackClassName="text-lg tracking-[0.16em]"
-                size={64}
-              />
-              <div className="min-w-0 space-y-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold tracking-[0.02em]",
-                      getTechnicalStatusBadgeClass(status),
-                    )}
-                  >
-                    <span className={cn("h-1.5 w-1.5 rounded-full", getTechnicalStatusDotClass(status))} />
-                    {status}
-                  </span>
-                  <Badge className={cn("px-2.5 py-1 text-[10px]", getTrendClass(trend))}>
-                    {trend}
-                  </Badge>
-                  {latestDate ? (
-                    <Badge
-                      variant="shell"
-                      className="bg-[color:var(--surface-subtle)] text-[color:var(--muted-foreground)] ring-[color:var(--border)]"
-                    >
-                      {formatDateLabel(latestDate)}
-                    </Badge>
-                  ) : null}
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
-                    <h1 className="font-mono text-3xl font-bold tracking-tight text-[color:var(--foreground)]">
-                      {initialData.stock.symbol}
-                    </h1>
-                    <p className="text-base font-semibold text-[color:var(--muted-foreground)]">
-                      {initialData.stock.name ?? "Nama emitent belum tersedia"}
-                    </p>
-                  </div>
-                  <p className="max-w-3xl text-sm leading-6 text-[color:var(--muted-foreground)]">
-                    {summary}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[color:var(--muted-foreground)]">
-                  {initialData.stock.sector ? <span>{initialData.stock.sector}</span> : null}
-                  {initialData.stock.subSector ? <span>• {initialData.stock.subSector}</span> : null}
-                  {initialData.stock.listingBoard ? <span>• {initialData.stock.listingBoard}</span> : null}
-                  {initialData.coverage.ohlcDays > 0 ? (
-                    <span>• {initialData.coverage.ohlcDays} candles</span>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-4 py-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
-                  Setup
-                </p>
-                <p className="mt-1 text-sm font-semibold text-[color:var(--foreground)]">
-                  {setupLabel}
-                </p>
-              </div>
-              <div className="rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-4 py-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
-                  Entry
-                </p>
-                <p className="mt-1 text-sm font-semibold text-[color:var(--foreground)]">
-                  {distanceToSupportPct !== null && distanceToSupportPct !== undefined
-                    ? `${distanceToSupportPct.toFixed(1)}% above support`
-                    : entryRead.value}
-                </p>
-              </div>
-              <div className="rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-4 py-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
-                  Flow
-                </p>
-                <p className={cn("mt-1 text-sm font-semibold", getValueTone(netForeign))}>
-                  {formatSignedCompactNumber(netForeign)}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="border-t border-[color:var(--border)] bg-[color:var(--surface-subtle)]/60 p-5 md:p-6 xl:border-l xl:border-t-0">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-              Technical Stance
+    <div className="space-y-3">
+      {/* ─── Header: single ultra-dense row ─── */}
+      <Panel className="overflow-hidden px-3 py-2.5 md:px-4">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <Link
+            href={appRoutes.stockAnalysisBase}
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--muted-foreground)] transition hover:bg-[color:var(--surface-subtle)] hover:text-[color:var(--foreground)]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+          </Link>
+          <StockAvatar
+            symbol={initialData.stock.symbol}
+            iconUrl={initialData.stock.iconUrl}
+            className="h-8 w-8"
+            fallbackClassName="text-[10px] tracking-[0.16em]"
+            size={32}
+          />
+          <div className="min-w-0 flex items-baseline gap-1.5">
+            <h1 className="font-mono text-base font-bold tracking-tight text-[color:var(--foreground)]">
+              {initialData.stock.symbol}
+            </h1>
+            <p className="hidden truncate text-[11px] text-[color:var(--muted-foreground)] md:inline">
+              {initialData.stock.name ?? "—"}
             </p>
-            <div className="mt-5 grid grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
-                  Score
-                </p>
-                <p className="font-display text-5xl font-semibold tracking-tight text-[color:var(--foreground)]">
-                  {score > 0 ? score : "-"}
-                </p>
-              </div>
-              <div className="space-y-1 text-right">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
-                  Price
-                </p>
-                <p className="font-mono text-3xl font-semibold text-[color:var(--foreground)]">
-                  {formatPrice(latestPrice)}
-                </p>
-                <span className={cn("inline-flex rounded-full px-2 py-0.5 text-xs font-semibold", dayChangeChipClass)}>
-                  {formatSignedPercentage(dayChangePercentage, 2)}
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-5 space-y-3">
-              <div className="flex items-center justify-between gap-3 rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface)] px-4 py-3">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
-                  Trend
-                </span>
-                <span className="text-sm font-semibold text-[color:var(--foreground)]">
-                  {status} • {trend}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3 rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface)] px-4 py-3">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
-                  Support / Resistance
-                </span>
-                <span className="text-sm font-semibold text-[color:var(--foreground)]">
-                  {formatPrice(support)} / {formatPrice(resistance)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3 rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface)] px-4 py-3">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
-                  Room
-                </span>
-                <span className="text-sm font-semibold text-[color:var(--foreground)]">
-                  {distanceToResistancePct !== null && distanceToResistancePct !== undefined
-                    ? `${distanceToResistancePct.toFixed(1)}% to resistance`
-                    : riskRead.value}
-                </span>
-              </div>
+          </div>
+          <span className="text-[10px] text-[color:var(--muted-foreground)]">
+            {initialData.stock.sector}{initialData.stock.subSector ? ` · ${initialData.stock.subSector}` : ""}
+          </span>
+          <div className="mx-1 h-4 w-px bg-[color:var(--border)]" />
+          <span className="font-mono text-sm font-bold text-[color:var(--foreground)]">
+            {formatPrice(latestPrice)}
+          </span>
+          <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-bold", dayChangeChipClass)}>
+            {formatSignedPercentage(dayChangePercentage, 2)}
+          </span>
+          <div className="mx-1 h-4 w-px bg-[color:var(--border)]" />
+          <span
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+              getTechnicalStatusBadgeClass(status),
+            )}
+          >
+            <span className={cn("h-1 w-1 rounded-full", getTechnicalStatusDotClass(status))} />
+            {status}
+          </span>
+          <Badge className={cn("px-1.5 py-0.5 text-[10px]", getTrendClass(trend))}>
+            {trend}
+          </Badge>
+          <div className="mx-1 h-4 w-px bg-[color:var(--border)]" />
+          <div className="flex items-center gap-3 text-[10px]">
+            <span className="text-[color:var(--muted-foreground)]">S <span className="font-mono font-semibold text-emerald-600">{formatPrice(support)}</span></span>
+            <span className="text-[color:var(--muted-foreground)]">R <span className="font-mono font-semibold text-rose-600">{formatPrice(resistance)}</span></span>
+            <span className="text-[color:var(--muted-foreground)]">Flow <span className={cn("font-mono font-semibold", getValueTone(netForeign))}>{formatSignedCompactNumber(netForeign)}</span></span>
+          </div>
+          {latestDate ? (
+            <>
+              <div className="mx-1 h-4 w-px bg-[color:var(--border)]" />
+              <span className="text-[10px] text-[color:var(--muted-foreground)]">{formatDateLabel(latestDate)}</span>
+            </>
+          ) : null}
+          <div className="ml-auto">
+            <div
+              className={cn(
+                "flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold ring-2",
+                score >= 12
+                  ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                  : score >= 6
+                    ? "bg-emerald-50/60 text-emerald-600 ring-emerald-100"
+                    : score >= 0
+                      ? "bg-slate-50 text-slate-600 ring-slate-200"
+                      : "bg-rose-50 text-rose-600 ring-rose-200"
+              )}
+            >
+              {score > 0 ? score : "—"}
             </div>
           </div>
         </div>
       </Panel>
 
-      <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(360px,390px)]">
-        <div className="min-w-0 xl:h-[1080px]">
+      <div className="grid min-w-0 items-stretch gap-2 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="h-[720px] min-w-0 md:h-[820px] xl:h-[900px]">
           <StockTechnicalChart
             data={initialData.ohlc}
             brokers={activeBrokerHistory}
@@ -734,20 +569,17 @@ export function StockDetailWorkspace({ initialData }: StockDetailWorkspaceProps)
             showForeignOverlay={showForeignOverlay}
             onForeignOverlayChange={(next) => {
               setShowForeignOverlay(next);
-              if (next) {
-                setSelectedBroker(null);
-              }
+              if (next) setSelectedBroker(null);
             }}
           />
         </div>
-        <div className="min-h-[820px] xl:h-[1080px] xl:min-h-0">
-          <div className="h-full w-full">
+
+        <aside className="grid min-w-0 gap-2 xl:h-[900px] xl:min-h-0 xl:grid-rows-[minmax(0,1fr)_auto]">
+          <div className="h-[620px] min-h-0 xl:h-auto">
             <StockBrokerStudyPanel
               brokers={activeBrokerHistory}
               brokerScope={brokerScope}
-              onBrokerScopeChange={(next) => {
-                setBrokerScope(next);
-              }}
+              onBrokerScopeChange={setBrokerScope}
               selectedBroker={selectedBroker}
               loadingBrokerCode={loadingBrokerCode}
               isBrokerSelectionPending={isBrokerSelectionPending}
@@ -755,218 +587,100 @@ export function StockDetailWorkspace({ initialData }: StockDetailWorkspaceProps)
                 setLoadingBrokerCode(brokerCode);
                 startBrokerSelectionTransition(() => {
                   setSelectedBroker(brokerCode);
-                  if (brokerCode) {
-                    setShowForeignOverlay(false);
-                  }
+                  if (brokerCode) setShowForeignOverlay(false);
                 });
               }}
             />
           </div>
-        </div>
-      </div>
 
-      <div className="grid gap-4 xl:grid-cols-12">
-        <div className="space-y-4 xl:col-span-7">
-          <Panel className="p-5 md:p-6">
-            <SectionIntro
-              label="Technical Read"
-              description="Ringkasan cepat untuk membaca struktur, momentum, flow, dan risk tanpa terlalu banyak noise."
-            />
-
-            <div className="mt-5 grid gap-3 md:grid-cols-2">
-              <ReadCard
-                label="Structure"
-                value={structureRead.value}
-                detail={structureRead.detail}
-                tone={structureRead.tone}
-              />
-              <ReadCard
-                label="Momentum"
-                value={momentumRead.value}
-                detail={momentumRead.detail}
-                tone={momentumRead.tone}
-              />
-              <ReadCard
-                label="Entry"
-                value={entryRead.value}
-                detail={entryRead.detail}
-                tone={entryRead.tone}
-              />
-              <ReadCard
-                label="Flow"
-                value={flowRead.value}
-                detail={flowRead.detail}
-                tone={flowRead.tone}
-              />
+          <Panel className="overflow-hidden p-3">
+            <div className="flex items-center justify-between gap-2 border-b border-[color:var(--border)] pb-2">
+              <div>
+                <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">Decision deck</p>
+                <p className="mt-0.5 text-xs font-bold">Signal, trend & levels</p>
+              </div>
+              <span className="font-mono text-[10px] font-semibold text-[color:var(--muted-foreground)]">{score}/18</span>
             </div>
-          </Panel>
 
-          <Panel className="p-5 md:p-6">
-            <SectionIntro
-              label="Technical Level Map"
-              description="Level ini dipakai untuk memetakan area reaksi terdekat, bukan sebagai angka sakral yang harus disentuh persis."
-            />
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              <CompactReadCard label="Structure" value={structureRead.value} detail={structureRead.detail} tone={structureRead.tone} />
+              <CompactReadCard label="Momentum" value={momentumRead.value} detail={momentumRead.detail} tone={momentumRead.tone} />
+              <CompactReadCard label="Entry" value={entryRead.value} detail={entryRead.detail} tone={entryRead.tone} />
+              <CompactReadCard label="Flow" value={flowRead.value} detail={flowRead.detail} tone={flowRead.tone} />
+            </div>
 
-            <div className="mt-5 space-y-3">
-              <LevelRow
+            <div className="my-2 border-t border-[color:var(--border)]" />
+            <div className="grid grid-cols-2 gap-1.5">
+              <CompactLevelCard
                 label="Support"
                 value={support !== null ? formatPrice(support) : "-"}
-                detail={
-                  distanceToSupportPct !== null && distanceToSupportPct !== undefined
-                    ? `Harga saat ini ${distanceToSupportPct.toFixed(1)}% di atas support dinamis.`
-                    : "Support dinamis belum cukup jelas untuk dihitung."
-                }
+                detail={distanceToSupportPct !== null && distanceToSupportPct !== undefined ? `${distanceToSupportPct.toFixed(1)}% below` : "Dynamic"}
                 tone="text-emerald-600"
               />
-              <LevelRow
-                label="EMA20"
-                value={formatPrice(technicalRow?.ema20 ?? null)}
-                detail="Area reaksi cepat untuk trend jangka pendek."
-              />
-              <LevelRow
-                label="EMA50"
-                value={formatPrice(technicalRow?.ema50 ?? null)}
-                detail="Filter trend menengah dan quality pullback."
-              />
-              <LevelRow
-                label="EMA200"
-                value={formatPrice(technicalRow?.ema200 ?? null)}
-                detail="Penjaga trend mayor dan bias struktur jangka panjang."
-              />
-              <LevelRow
+              <CompactLevelCard
                 label="Resistance"
                 value={resistance !== null ? formatPrice(resistance) : "-"}
-                detail={
-                  distanceToResistancePct !== null && distanceToResistancePct !== undefined
-                    ? `Masih ada sekitar ${distanceToResistancePct.toFixed(1)}% room ke resistance dinamis.`
-                    : "Resistance dinamis belum cukup jelas untuk dihitung."
-                }
+                detail={distanceToResistancePct !== null && distanceToResistancePct !== undefined ? `${distanceToResistancePct.toFixed(1)}% above` : "Dynamic"}
                 tone="text-rose-600"
               />
+              <CompactLevelCard label="EMA20" value={formatPrice(technicalRow?.ema20 ?? null)} detail="Quick reaction" />
+              <CompactLevelCard label="EMA50" value={formatPrice(technicalRow?.ema50 ?? null)} detail="Mid-term filter" />
+              <div className="col-span-2">
+                <CompactLevelCard label="EMA200" value={formatPrice(technicalRow?.ema200 ?? null)} detail="Major trend regime" />
+              </div>
             </div>
           </Panel>
-        </div>
+        </aside>
+      </div>
 
-        <div className="space-y-4 xl:col-span-5">
-          <Panel className="p-5 md:p-6">
-            <SectionIntro
-              label="Market Context"
-              description="Konteks sesi terakhir yang benar-benar relevan sebelum masuk ke keputusan monitoring."
-            />
-
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <ReadCard
-                label="Last Price"
-                value={formatPrice(latestPrice)}
-                detail={`${formatSignedPercentage(dayChangePercentage, 2)} vs previous close • ${latestDate ? formatDateLabel(latestDate) : "Tanggal belum tersedia"}`}
-                tone={getValueTone(dayChangePercentage)}
-              />
-              <ReadCard
-                label="Volume"
-                value={formatCompactNumber(initialData.overview.volume)}
-                detail={describeVolumeSpike(technicalRow?.volumeSpike ?? technicalSnapshot?.volumeSpike ?? null)}
-              />
-              <ReadCard
-                label="Net Foreign"
-                value={formatSignedCompactNumber(netForeign)}
-                detail={describeForeignFlow(netForeign)}
-                tone={getValueTone(netForeign)}
-              />
-              <ReadCard
+      <Panel className="p-3 md:p-4">
+        <div className="grid gap-3">
+          <section className="min-w-0">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">Market context</p>
+                <p className="mt-0.5 text-xs font-bold">Tape and participation snapshot</p>
+              </div>
+              <span className="font-mono text-[9px] text-[color:var(--muted-foreground)]">{latestDate ? formatDateLabel(latestDate) : "—"}</span>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-1.5 lg:grid-cols-4">
+              <CompactReadCard label="Last Price" value={formatPrice(latestPrice)} detail={formatSignedPercentage(dayChangePercentage, 2)} tone={getValueTone(dayChangePercentage)} />
+              <CompactReadCard label="Volume" value={formatCompactNumber(initialData.overview.volume)} detail={describeVolumeSpike(technicalRow?.volumeSpike ?? technicalSnapshot?.volumeSpike ?? null)} />
+              <CompactReadCard label="Net Foreign" value={formatSignedCompactNumber(netForeign)} detail={describeForeignFlow(netForeign)} tone={getValueTone(netForeign)} />
+              <CompactReadCard
                 label="Trade Flow"
-                value={
-                  initialData.latestTradeFlow
-                    ? `${initialData.latestTradeFlow.direction} ${formatCompactNumber(Number(initialData.latestTradeFlow.totalNetValue))}`
-                    : "No data"
-                }
-                detail={
-                  initialData.latestTradeFlow
-                    ? `${formatDateLabel(initialData.latestTradeFlow.date)} • Big player ${initialData.latestTradeFlow.bigplayerSharePct.toFixed(1)}%`
-                    : "Trade flow belum tersedia untuk symbol ini."
-                }
-                tone={
-                  initialData.latestTradeFlow
-                    ? getValueTone(initialData.latestTradeFlow.totalNetValue)
-                    : undefined
-                }
+                value={initialData.latestTradeFlow ? `${initialData.latestTradeFlow.direction} ${formatCompactNumber(Number(initialData.latestTradeFlow.totalNetValue))}` : "No data"}
+                detail={initialData.latestTradeFlow ? `${formatDateLabel(initialData.latestTradeFlow.date)} · Big ${initialData.latestTradeFlow.bigplayerSharePct.toFixed(1)}%` : "Unavailable"}
+                tone={initialData.latestTradeFlow ? getValueTone(initialData.latestTradeFlow.totalNetValue) : undefined}
               />
             </div>
-          </Panel>
+          </section>
 
-          <Panel className="p-5 md:p-6">
-            <SectionIntro
-              label="Fundamental Backdrop"
-              description="Tetap sekunder, tetapi berguna untuk melihat apakah setup teknikal didukung kualitas bisnis yang cukup."
-              aside={
-                initialData.fundamental?.marketCap ? (
-                  <Badge
-                    variant="shell"
-                    className="bg-[color:var(--surface-subtle)] text-[color:var(--muted-foreground)] ring-[color:var(--border)]"
-                  >
-                    {initialData.fundamental.marketCap}
-                  </Badge>
-                ) : null
-              }
-            />
+          <section className="min-w-0 border-t border-[color:var(--border)] pt-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">Fundamental backdrop</p>
+                <p className="mt-0.5 text-xs font-bold">Quality and valuation context</p>
+              </div>
+              {initialData.fundamental?.marketCap ? <Badge variant="shell" className="bg-[color:var(--surface-subtle)] px-2 py-0.5 text-[9px] text-[color:var(--muted-foreground)] ring-[color:var(--border)]">{initialData.fundamental.marketCap}</Badge> : null}
+            </div>
 
             {initialData.fundamental ? (
               <>
-                <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                  {[
-                    {
-                      label: "Market Cap",
-                      value: initialData.fundamental.marketCap,
-                      icon: Landmark,
-                    },
-                    {
-                      label: "Enterprise Value",
-                      value: initialData.fundamental.enterpriseValue,
-                      icon: Factory,
-                    },
-                    {
-                      label: "Free Float",
-                      value: initialData.fundamental.freeFloat,
-                      icon: Sigma,
-                    },
-                    {
-                      label: "Outstanding",
-                      value: initialData.fundamental.currentShareOutstanding,
-                      icon: Waves,
-                    },
-                  ].map((item) => (
-                    <div
-                      key={item.label}
-                      className="rounded-[22px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)] px-4 py-4"
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
-                          {item.label}
-                        </p>
-                        <item.icon className="h-4 w-4 text-[color:var(--muted-foreground)]" />
-                      </div>
-                      <p className="mt-3 text-base font-semibold text-[color:var(--foreground)]">
-                        {item.value ?? "-"}
-                      </p>
-                    </div>
-                  ))}
+                <div className="mt-2 grid grid-cols-2 gap-1.5 lg:grid-cols-4">
+                  <CompactReadCard label="Market Cap" value={initialData.fundamental.marketCap ?? "-"} detail="Equity value" />
+                  <CompactReadCard label="Enterprise Value" value={initialData.fundamental.enterpriseValue ?? "-"} detail="Operating value" />
+                  <CompactReadCard label="Free Float" value={initialData.fundamental.freeFloat ?? "-"} detail="Tradable shares" />
+                  <CompactReadCard label="Outstanding" value={initialData.fundamental.currentShareOutstanding ?? "-"} detail="Issued shares" />
                 </div>
-
-                {scoreCards.length > 0 ? (
-                  <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                    {scoreCards.map((card) => (
-                      <FundamentalScoreBlock key={card.label} card={card} />
-                    ))}
-                  </div>
-                ) : null}
+                {scoreCards.length > 0 ? <div className="mt-1.5 grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3">{scoreCards.map((card) => <FundamentalScoreBlock key={card.label} card={card} />)}</div> : null}
               </>
             ) : (
-              <div className="mt-4 rounded-[22px] border border-dashed border-[color:var(--border)] px-4 py-6 text-sm text-[color:var(--muted-foreground)]">
-                Belum ada fundamental snapshot untuk symbol ini.
-              </div>
+              <div className="mt-2 rounded-xl border border-dashed border-[color:var(--border)] px-3 py-4 text-xs text-[color:var(--muted-foreground)]">No fundamental snapshot for this symbol.</div>
             )}
-          </Panel>
+          </section>
         </div>
-      </div>
+      </Panel>
     </div>
   );
 }

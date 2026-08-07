@@ -1,0 +1,59 @@
+[2026-07-13 11:30:01] Docker infrastructure already running
+[2026-07-13 11:30:03] Next.js app already running
+[2026-07-13 11:30:03] Starting scheduled collection...
+[2026-07-13 11:30:03] ╔═══════════════════════════════════════════════════════════╗
+[2026-07-13 11:30:03] ║  MORFOSTOCKS — Scheduled Data Collection                ║
+[2026-07-13 11:30:03] ║  Started: 2026-07-13T11:30:03+0700                       ║
+[2026-07-13 11:30:03] ╚═══════════════════════════════════════════════════════════╝
+[2026-07-13 11:30:03] 
+[2026-07-13 11:30:03] Next.js app is running at http://localhost:1314
+[2026-07-13 11:30:03] Validating Stockbit token...
+[2026-07-13 11:30:03] Stockbit token is valid
+[2026-07-13 11:30:03] Fetching latest OHLCV date from database...
+[2026-07-13 11:30:04] Sync window: 2026-07-10 → 2026-07-13
+[2026-07-13 11:30:04] Fetching universe of stock symbols...
+[2026-07-13 11:30:04] Universe: 919 symbols
+[2026-07-13 11:30:04] Fetching top 300 symbols by trading value...
+[2026-07-13 11:30:04] Top 300 for trade flow: 300 symbols
+
+[2026-07-13 11:30:04] ═══════════════════════════════════════════════════════════
+[2026-07-13 11:30:04]   PHASE 1: REFERENCE (Brokers + Stock Universe)
+[2026-07-13 11:30:04] ═══════════════════════════════════════════════════════════
+[2026-07-13 11:30:04]   Calling /api/collectors/reference/stream...
+[2026-07-13 11:30:04]   Body preview: {"from": "2026-07-10", "to": "2026-07-13", "brokerLimit": 10}
+[2026-07-13 11:30:05]   ERROR: Reference phase failed (stream error)
+
+[2026-07-13 11:30:05] ═══════════════════════════════════════════════════════════
+[2026-07-13 11:30:05]   PHASE 2: OHLCV (All Stocks + IHSG)
+[2026-07-13 11:30:05] ═══════════════════════════════════════════════════════════
+[2026-07-13 11:30:05]   Calling /api/collectors/ohlc/stream...
+[2026-07-13 11:30:05]   Body preview: {"symbols": "[919 items]", "from": "2026-07-10", "to": "2026-07-13"}
+[2026-07-13 11:30:05]   ERROR: OHLCV phase failed (stream error)
+
+[2026-07-13 11:30:05] ═══════════════════════════════════════════════════════════
+[2026-07-13 11:30:05]   PHASE 3: BROKER FLOW (All Active Brokers)
+[2026-07-13 11:30:05] ═══════════════════════════════════════════════════════════
+[2026-07-13 11:30:05]   Calling /api/collectors/broker/stream...
+[2026-07-13 11:30:05]   Body preview: {"from": "2026-07-10", "to": "2026-07-13", "forceRewrite": false}
+[2026-07-13 11:30:05]   ERROR: Broker phase failed (stream error)
+
+[2026-07-13 11:30:05] ═══════════════════════════════════════════════════════════
+[2026-07-13 11:30:05]   PHASE 4: FUNDAMENTAL (All Stocks)
+[2026-07-13 11:30:05] ═══════════════════════════════════════════════════════════
+[2026-07-13 11:30:05]   Calling /api/collectors/fundamental/stream...
+[2026-07-13 11:30:05]   Body preview: {"symbols": "[919 items]"}
+[2026-07-13 11:30:05]   ERROR: Fundamental phase failed (stream error)
+
+[2026-07-13 11:30:05] ═══════════════════════════════════════════════════════════
+[2026-07-13 11:30:05]   PHASE 5: TRADE FLOW (Top 300 Stocks)
+[2026-07-13 11:30:05] ═══════════════════════════════════════════════════════════
+[2026-07-13 11:30:06]   Calling /api/collectors/trade-flow/stream...
+[2026-07-13 11:30:06]   Body preview: {"symbols": "[300 items]", "from": "2026-07-10", "to": "2026-07-13"}
+[2026-07-13 11:30:06]   ERROR: Trade Flow phase failed (stream error)
+[2026-07-13 11:30:06] 
+[2026-07-13 11:30:06] ╔═══════════════════════════════════════════════════════════╗
+[2026-07-13 11:30:06] ║  ⚠️  COMPLETED WITH FAILURES                            ║
+[2026-07-13 11:30:06] ║  Failed: 1:Reference 2:OHLCV 3:BrokerFlow 4:Fundamental 5:TradeFlow                                  ║
+[2026-07-13 11:30:06] ║  Duration: 0 minutes                                    ║
+[2026-07-13 11:30:06] ║  Log: /home/bayw/Documents/Morfosis/morfostocks/logs/collected-2026-07-13.log
+[2026-07-13 11:30:06] ╚═══════════════════════════════════════════════════════════╝

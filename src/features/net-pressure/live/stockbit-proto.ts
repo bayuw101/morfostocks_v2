@@ -1,3 +1,5 @@
+import { isLiveMarketSymbol } from "@/features/net-pressure/live/market-symbol";
+
 class BinaryReader {
   private offset = 0;
   private view: DataView;
@@ -13,14 +15,14 @@ class BinaryReader {
   readTag() {
     const tag = this.readVarint();
     return {
-      fieldNumber: tag >>> 3,
-      wireType: tag & 7,
+      fieldNumber: Math.floor(tag / 8),
+      wireType: tag % 8,
     };
   }
 
   readVarint(): number {
     let value = 0;
-    let shift = 0;
+    let multiplier = 1;
 
     while (true) {
       if (this.offset >= this.view.byteLength) {
@@ -28,13 +30,19 @@ class BinaryReader {
       }
 
       const byte = this.view.getUint8(this.offset++);
-      value |= (byte & 0x7f) << shift;
+      value += (byte & 0x7f) * multiplier;
 
       if ((byte & 0x80) === 0) {
+        if (!Number.isSafeInteger(value)) {
+          throw new Error("Protobuf varint exceeds JavaScript safe integer range.");
+        }
         break;
       }
 
-      shift += 7;
+      multiplier *= 128;
+      if (!Number.isSafeInteger(multiplier)) {
+        throw new Error("Protobuf varint exceeds JavaScript safe integer range.");
+      }
     }
 
     return value;
@@ -115,17 +123,39 @@ class BinaryWriter {
   }
 }
 
-type DecodedRow = {
+export type DecodedMarketDataRow = {
   symbol?: string;
   data?: string;
+  sourceTimestampRaw?: string;
+  serverTimestampRaw?: string;
+  metadataField3?: number;
+  metadataField4?: number;
+  metadataField8?: number;
+  envelopeField?: 8 | 9 | 10;
+  rawPayloadHex?: string;
+};
+
+type DecodedRow = DecodedMarketDataRow & {
   price?: number;
   volume?: number;
   sideVal?: number;
 };
 
+type DecodeOptions = {
+  includeRawPayloadHex?: boolean;
+};
+
 function readDouble(bytes: Uint8Array) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   return view.getFloat64(0, true);
+}
+
+function bytesToHex(bytes: Uint8Array) {
+  let output = "";
+  for (const byte of bytes) {
+    output += byte.toString(16).padStart(2, "0");
+  }
+  return output;
 }
 
 export const StockbitProto = {
@@ -140,7 +170,7 @@ export const StockbitProto = {
   encodeBaseAuth(userId: string, sessionKey: string, token: string) {
     const writer = new BinaryWriter();
     writer.writeString(1, userId);
-    writer.writeBytes(2, new Uint8Array(0)); // Tag 2, length 0 (12 00)
+    writer.writeBytes(2, new Uint8Array(0));
     writer.writeString(3, sessionKey);
     writer.writeString(5, token);
     return writer.getResult();
@@ -229,61 +259,62 @@ export const StockbitProto = {
     return writer.getResult();
   },
 
-  decodeMarketData(buffer: Uint8Array): Array<{ symbol?: string; data?: string }> {
+  decodeMarketData(buffer: Uint8Array, options: DecodeOptions = {}): DecodedMarketDataRow[] {
     const rows: DecodedRow[] = [];
     const reader = new BinaryReader(buffer);
+    const rawPayloadHex = options.includeRawPayloadHex ? bytesToHex(buffer) : undefined;
+    const decoder = new TextDecoder();
 
-    function parse(targetReader: BinaryReader, context: string, current: DecodedRow | null) {
+    function createRow(envelopeField?: 8 | 9 | 10) {
+      const row: DecodedRow = { envelopeField, rawPayloadHex };
+      rows.push(row);
+      return row;
+    }
+
+    function parse(targetReader: BinaryReader, context: "root" | "batch" | "trade" | "envelope", current: DecodedRow | null) {
       while (!targetReader.isAtEnd()) {
         const tag = targetReader.readTag();
 
         if (tag.wireType === 2) {
           const bytes = targetReader.readBytes();
 
-          if (tag.fieldNumber === 8) {
-            parse(new BinaryReader(bytes), "field8_batch", null);
+          if (context === "root" && tag.fieldNumber === 8) {
+            parse(new BinaryReader(bytes), "batch", null);
             continue;
           }
 
-          if (tag.fieldNumber === 9 || tag.fieldNumber === 10) {
-            let target = current;
-
-            if (!target && context === "root") {
-              target = {};
-              rows.push(target);
-            }
-
-            parse(new BinaryReader(bytes), "field9_single", target);
+          if (context === "root" && (tag.fieldNumber === 9 || tag.fieldNumber === 10)) {
+            const envelopeField = tag.fieldNumber as 9 | 10;
+            parse(new BinaryReader(bytes), "envelope", createRow(envelopeField));
             continue;
           }
 
-          if (tag.fieldNumber === 1) {
-            if (context === "field8_batch") {
-              const next: DecodedRow = {};
-              rows.push(next);
-              parse(new BinaryReader(bytes), "trade_item", next);
-              continue;
-            }
-
-            const value = new TextDecoder().decode(bytes);
-            if ((context === "field9_single" || context === "root") && current) {
-              current.symbol = value;
-            }
+          if (context === "batch" && tag.fieldNumber === 1) {
+            parse(new BinaryReader(bytes), "trade", createRow(8));
             continue;
           }
 
-          if (tag.fieldNumber === 2) {
-            const value = new TextDecoder().decode(bytes);
-
-            if (value.startsWith("#")) {
-              if (current) {
-                current.data = value;
-              }
-            } else if ((context === "trade_item" || context === "field9_single") && current && !current.symbol) {
-              current.symbol = value;
-            }
+          const value = decoder.decode(bytes);
+          if (!current) {
             continue;
           }
+
+          if (context === "envelope") {
+            if (tag.fieldNumber === 1 && isLiveMarketSymbol(value)) current.symbol = value;
+            else if (tag.fieldNumber === 2 && value.startsWith("#")) current.data = value;
+            else if (tag.fieldNumber === 5) current.sourceTimestampRaw = value;
+            else if (tag.fieldNumber === 9) current.serverTimestampRaw = value;
+            continue;
+          }
+
+          if (context === "trade") {
+            if (tag.fieldNumber === 1 && isLiveMarketSymbol(value)) current.symbol = value;
+            else if (tag.fieldNumber === 2) {
+              if (value.startsWith("#")) current.data = value;
+              else if (!current.symbol && isLiveMarketSymbol(value)) current.symbol = value;
+            }
+          }
+          continue;
         }
 
         if (tag.wireType === 1) {
@@ -291,10 +322,10 @@ export const StockbitProto = {
           const value = readDouble(bytes);
 
           if (current) {
-            if (context === "trade_item") {
+            if (context === "trade") {
               if (tag.fieldNumber === 3) current.price = value;
               if (tag.fieldNumber === 4) current.volume = value;
-            } else if (context === "field9_single") {
+            } else if (context === "envelope") {
               if (tag.fieldNumber === 2 || tag.fieldNumber === 3) current.price = value;
               if (tag.fieldNumber === 4) current.volume = value;
             }
@@ -304,8 +335,11 @@ export const StockbitProto = {
 
         if (tag.wireType === 0) {
           const value = targetReader.readVarint();
-          if (current && tag.fieldNumber === 5) {
-            current.sideVal = value;
+          if (current) {
+            if (tag.fieldNumber === 3) current.metadataField3 = value;
+            else if (tag.fieldNumber === 4) current.metadataField4 = value;
+            else if (tag.fieldNumber === 8) current.metadataField8 = value;
+            else if (tag.fieldNumber === 5) current.sideVal = value;
           }
           continue;
         }
@@ -317,16 +351,20 @@ export const StockbitProto = {
     parse(reader, "root", null);
 
     return rows.map((row) => {
-      if (row.symbol && (row.price || 0) > 0 && !row.data) {
-        return {
-          symbol: row.symbol,
-          data: `#T|${row.symbol}|${row.price}|${row.volume || 0}|${row.sideVal || 0}`,
-        };
-      }
+      const data = row.symbol && (row.price || 0) > 0 && !row.data
+        ? `#T|${row.symbol}|${row.price}|${row.volume || 0}|${row.sideVal || 0}`
+        : row.data;
 
       return {
         symbol: row.symbol,
-        data: row.data,
+        data,
+        sourceTimestampRaw: row.sourceTimestampRaw,
+        serverTimestampRaw: row.serverTimestampRaw,
+        metadataField3: row.metadataField3,
+        metadataField4: row.metadataField4,
+        metadataField8: row.metadataField8,
+        envelopeField: row.envelopeField,
+        rawPayloadHex: row.rawPayloadHex,
       };
     });
   },

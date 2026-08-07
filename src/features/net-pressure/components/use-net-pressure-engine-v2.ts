@@ -6,7 +6,10 @@ import { getStockbitLoginTokenClaims } from "@/lib/stockbit-auth";
 import { useToast } from "@/components/providers/toast-provider";
 import { MarketDataParser } from "@/features/net-pressure/live/market-data-parser";
 import { StockbitProto } from "@/features/net-pressure/live/stockbit-proto";
-import { useStockbitWebSocket } from "@/features/net-pressure/live/use-stockbit-websocket";
+import {
+    useStockbitWebSocket,
+    type StockbitWebSocketDiagnostics,
+} from "@/features/net-pressure/live/use-stockbit-websocket";
 
 import type {
     RankingStats,
@@ -21,6 +24,9 @@ import type {
     FlowWindowData,
     WindowData,
     NetPressureSignalSnapshot,
+    NetPressureSetupReferenceApiResponse,
+    DailySetupReference,
+    IntradayTradeSummary,
 } from "./net-pressure-types";
 
 import {
@@ -28,6 +34,7 @@ import {
     CLUSTER_MAX_MS,
     FLOW_HISTORY_LIMIT,
     EMPTY_SESSION_FLOW,
+    cloneIntradayTradeSummaryMap,
     normalizeSymbolKey,
     classifyFlowCluster,
     getFlowPercentages,
@@ -39,6 +46,7 @@ import {
     pruneFlowWindow,
     getTop50,
     deriveNetPressureSignals,
+    updateIntradayTradeSummary,
 } from "./net-pressure-helpers";
 
 // ────────────────────────────────────────────────────────────
@@ -85,6 +93,8 @@ let linerMapCache: Record<string, LinerKey> | null = null;
 let linerMapPromise: Promise<Record<string, LinerKey>> | null = null;
 let previousCloseMapCache: Record<string, number> | null = null;
 let previousCloseMapPromise: Promise<Record<string, number>> | null = null;
+let setupReferenceCache: NetPressureSetupReferenceApiResponse | null = null;
+let setupReferencePromise: Promise<NetPressureSetupReferenceApiResponse> | null = null;
 
 async function fetchJsonWithTimeout<T>(url: string, timeoutMs: number) {
     const controller = new AbortController();
@@ -137,6 +147,44 @@ async function loadPreviousCloseReference() {
             .finally(() => { previousCloseMapPromise = null; });
     }
     return previousCloseMapPromise;
+}
+
+async function loadSetupReference() {
+    if (setupReferenceCache) return setupReferenceCache;
+    if (!setupReferencePromise) {
+        setupReferencePromise = fetchJsonWithTimeout<NetPressureSetupReferenceApiResponse>(
+            "/api/analysis/net-pressure/setup-reference",
+            REFERENCE_FETCH_TIMEOUT_MS
+        ).then((data) => {
+            const symbolToDailySetup: Record<string, DailySetupReference> = {};
+            for (const [symbol, setup] of Object.entries(data.symbolToDailySetup ?? {})) {
+                const key = normalizeSymbolKey(symbol);
+                if (!key || !setup?.prevDate || !setup?.prev2Date ||
+                    !(setup.prevOpen > 0) || !(setup.prevClose > 0) ||
+                    !(setup.prev2Open > 0) || !(setup.prev2Close > 0)) continue;
+                symbolToDailySetup[key] = setup;
+            }
+
+            const symbolToIntraday: Record<string, IntradayTradeSummary> = {};
+            for (const [symbol, summary] of Object.entries(data.symbolToIntraday ?? {})) {
+                const key = normalizeSymbolKey(symbol);
+                if (!key || !(summary?.openPrice > 0) || !(summary.highPrice > 0) ||
+                    !(summary.lowPrice > 0) || !(summary.closePrice > 0) ||
+                    !(summary.volumeShares > 0) || !(summary.totalLots > 0) ||
+                    !summary.firstTradeAt || !summary.lastTradeAt) continue;
+                symbolToIntraday[key] = summary;
+            }
+
+            const normalized = {
+                generatedAt: data.generatedAt ?? new Date().toISOString(),
+                symbolToDailySetup,
+                symbolToIntraday,
+            };
+            setupReferenceCache = normalized;
+            return normalized;
+        }).finally(() => { setupReferencePromise = null; });
+    }
+    return setupReferencePromise;
 }
 
 function formatClock(timestamp: number) {
@@ -207,6 +255,22 @@ export function useNetPressureEngineV2() {
     const [previousCloseMap, setPreviousCloseMap] = useState<Record<string, number>>({});
 
     const [receivedTrades, setReceivedTrades] = useState(0);
+    const [tapeNow, setTapeNow] = useState(() => Date.now());
+    const [tapeDiagnostics, setTapeDiagnostics] = useState<StockbitWebSocketDiagnostics & {
+        rowsWithoutData: number;
+        parserRejects: number;
+        lastAcceptedTradeAt: number | null;
+    }>({
+        framesReceived: 0,
+        rowsDecoded: 0,
+        rowsQueued: 0,
+        decodeErrors: 0,
+        lastFrameAt: null,
+        queueDepth: 0,
+        rowsWithoutData: 0,
+        parserRejects: 0,
+        lastAcceptedTradeAt: null,
+    });
     const [persistedTrades, setPersistedTrades] = useState(0);
     const [persistErrors, setPersistErrors] = useState(0);
     const [pendingPersistCount, setPendingPersistCount] = useState(0);
@@ -217,6 +281,9 @@ export function useNetPressureEngineV2() {
 
     const linerMapRef = useRef<Record<string, LinerKey>>({});
     const previousCloseMapRef = useRef<Record<string, number>>({});
+    const dailySetupMapRef = useRef<Record<string, DailySetupReference>>({});
+    const intradayBootstrapRef = useRef<Record<string, IntradayTradeSummary>>({});
+    const intradayTradeSummaryRef = useRef<Record<string, IntradayTradeSummary>>({});
     const window1m = useRef<WindowData>({ trades: [], startIdx: 0, stats: {} });
     const window5m = useRef<WindowData>({ trades: [], startIdx: 0, stats: {} });
     const window15m = useRef<WindowData>({ trades: [], startIdx: 0, stats: {} });
@@ -254,6 +321,9 @@ export function useNetPressureEngineV2() {
     const persistFlushLockRef = useRef(false);
     const persistEnabledRef = useRef(true);
     const receivedTradesRef = useRef(0);
+    const rowsWithoutDataRef = useRef(0);
+    const parserRejectsRef = useRef(0);
+    const lastAcceptedTradeAtRef = useRef<number | null>(null);
     const lastActivityRef = useRef<number>(Date.now());
 
     // V2: showValue via ref — toggling doesn't teardown interval
@@ -270,7 +340,7 @@ export function useNetPressureEngineV2() {
     const [sessionStartedAt, setSessionStartedAt] = useState<number | null>(null);
     const [elapsedLabel, setElapsedLabel] = useState("00:00:00");
 
-    const { status, connect, disconnect, sendMessage, drainQueue } = useStockbitWebSocket({
+    const { status, connect, disconnect, sendMessage, drainQueue, getDiagnostics } = useStockbitWebSocket({
         token: accessToken,
     });
 
@@ -312,6 +382,19 @@ export function useNetPressureEngineV2() {
             if (cancelled) return;
             previousCloseMapRef.current = normalizedMap;
             setPreviousCloseMap(normalizedMap);
+        }).catch(() => {});
+        return () => { cancelled = true; };
+    }, []);
+
+    useEffect(() => {
+        let cancelled = false;
+        void loadSetupReference().then((payload) => {
+            if (cancelled) return;
+            dailySetupMapRef.current = payload.symbolToDailySetup;
+            intradayBootstrapRef.current = cloneIntradayTradeSummaryMap(payload.symbolToIntraday);
+            if (Object.keys(intradayTradeSummaryRef.current).length === 0) {
+                intradayTradeSummaryRef.current = cloneIntradayTradeSummaryMap(payload.symbolToIntraday);
+            }
         }).catch(() => {});
         return () => { cancelled = true; };
     }, []);
@@ -531,8 +614,12 @@ export function useNetPressureEngineV2() {
         activeClustersRef.current = {};
         clusterValueHistoryRef.current = {};
         latestPriceRef.current = {};
+        intradayTradeSummaryRef.current = cloneIntradayTradeSummaryMap(intradayBootstrapRef.current);
         recentTradesBuffer.current = [];
         receivedTradesRef.current = 0;
+        rowsWithoutDataRef.current = 0;
+        parserRejectsRef.current = 0;
+        lastAcceptedTradeAtRef.current = null;
         lastActivityRef.current = Date.now();
         fp1mRef.current = "";
         fp5mRef.current = "";
@@ -613,9 +700,16 @@ export function useNetPressureEngineV2() {
 
         for (let i = 0; i < batch.length; i++) {
             const msg = batch[i] as Record<string, unknown>;
-            if (typeof msg.data !== "string") continue;
+            if (typeof msg.data !== "string") {
+                rowsWithoutDataRef.current += 1;
+                continue;
+            }
             const parsed = MarketDataParser.parse(msg.data);
-            if (parsed && parsed.type === "TRADE" && parsed.price && parsed.volume && parsed.side) {
+            if (!parsed) {
+                parserRejectsRef.current += 1;
+                continue;
+            }
+            if (parsed.type === "TRADE" && parsed.price && parsed.volume && parsed.side) {
                 const lot = Math.max(1, Math.round(parsed.volume / 100));
                 const timestamp = typeof msg.timestamp === "number" ? Number(msg.timestamp) : now;
 
@@ -633,6 +727,7 @@ export function useNetPressureEngineV2() {
                 const symbolKey = normalizeSymbolKey(t.symbol);
                 latestPriceRef.current[t.symbol] = t.price;
                 mergeTradeIntoCluster(t);
+                updateIntradayTradeSummary(intradayTradeSummaryRef.current, t);
 
                 window1m.current.trades.push(t); addToStat(window1m.current.stats, t);
                 window5m.current.trades.push(t); addToStat(window5m.current.stats, t);
@@ -672,6 +767,7 @@ export function useNetPressureEngineV2() {
         }
 
         receivedTradesRef.current += newTrades.length;
+        lastAcceptedTradeAtRef.current = now;
         lastActivityRef.current = now;
         return newTrades.length;
     }, [drainQueue, mergeTradeIntoCluster, applyTopBuyDelta]);
@@ -856,6 +952,13 @@ export function useNetPressureEngineV2() {
                 }
 
                 setReceivedTrades(receivedTradesRef.current);
+                setTapeNow(now);
+                setTapeDiagnostics({
+                    ...getDiagnostics(),
+                    rowsWithoutData: rowsWithoutDataRef.current,
+                    parserRejects: parserRejectsRef.current,
+                    lastAcceptedTradeAt: lastAcceptedTradeAtRef.current,
+                });
                 setPendingPersistCount(persistQueueRef.current.length);
 
                 // V2: Ring buffer for trade history — no intermediate array allocation
@@ -874,8 +977,8 @@ export function useNetPressureEngineV2() {
                         stats15m: newStats15mWithPrice,
                         statsSession: statsWithDuration,
                         previousCloseMap: previousCloseMapRef.current,
-                        dailySetupMap: {},
-                        intradayTradeMap: {},
+                        dailySetupMap: dailySetupMapRef.current,
+                        intradayTradeMap: intradayTradeSummaryRef.current,
                     });
                     setSignalSnapshot(snap);
                 }
@@ -884,7 +987,7 @@ export function useNetPressureEngineV2() {
 
         return () => clearInterval(interval);
     // V2: showValue removed from deps — read from ref inside interval
-    }, [isPlaying, ingestFromQueue, applyTopBuyDelta, flushStaleClusters, getLiveFlowPreviewForSymbol]);
+    }, [isPlaying, ingestFromQueue, applyTopBuyDelta, flushStaleClusters, getLiveFlowPreviewForSymbol, getDiagnostics]);
 
     const flushPersistQueue = useCallback(async () => {
         if (persistFlushLockRef.current || persistQueueRef.current.length === 0) {
@@ -931,7 +1034,13 @@ export function useNetPressureEngineV2() {
                         body: JSON.stringify({
                             sessionId: firstItem.sessionId,
                             source: "stockbit_ws",
-                            trades: batch.map(({ sessionId: _sessionId, ...trade }) => trade),
+                            trades: batch.map((item) => ({
+                                observedAt: item.observedAt,
+                                stockSymbol: item.stockSymbol,
+                                price: item.price,
+                                lot: item.lot,
+                                action: item.action,
+                            })),
                         }),
                     });
                     if (!response.ok) {
@@ -974,10 +1083,24 @@ export function useNetPressureEngineV2() {
         return () => clearInterval(interval);
     }, [flushPersistQueue]);
 
+    const tapeState = !isPlaying
+        ? "STOPPED"
+        : status === "ERROR"
+            ? "ERROR"
+            : status !== "OPEN"
+                ? "CONNECTING"
+                : !tapeDiagnostics.lastFrameAt
+                    ? "WAITING"
+                    : !tapeDiagnostics.lastAcceptedTradeAt
+                        ? "WAITING"
+                        : tapeNow - tapeDiagnostics.lastAcceptedTradeAt > 15_000
+                            ? "STALE"
+                            : "LIVE";
+
     return {
         stats1m, stats5m, stats15m, statsSession, symbolColors, tradeHistory,
         signalSnapshot,
-        linerMap, previousCloseMap, isPlaying, handlePlayToggle, status,
+        linerMap, previousCloseMap, isPlaying, handlePlayToggle, status, tapeState, tapeNow, tapeDiagnostics,
         persistEnabled, setPersistEnabled, elapsedLabel, receivedTrades,
         wsKeyReady: !!websocketKey,
         persistedTrades, persistErrors, pendingPersistCount, lastPersistAt, flushInFlight,

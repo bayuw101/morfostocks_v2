@@ -14,7 +14,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { MiniTabs, MiniTabsList, MiniTabsTrigger } from "@/components/ui/mini-tabs";
 import {
@@ -431,8 +430,8 @@ export function StockTechnicalChart({
     : null;
   const latestOverlayValue = chartData.at(-1)?.overlay_value ?? null;
   const chartGridRows = showRsi
-    ? "minmax(0,5fr) minmax(0,1.8fr) minmax(0,1.8fr) minmax(0,1.8fr)"
-    : "minmax(0,6fr) minmax(0,2fr) minmax(0,2fr)";
+    ? "minmax(0,5.5fr) minmax(0,1.2fr) minmax(0,3fr) minmax(0,1.5fr)"
+    : "minmax(0,8fr) minmax(0,1.2fr) minmax(0,3.5fr)";
 
   function hideHoverIndicator() {
     if (hoverLineRef.current) {
@@ -476,66 +475,66 @@ export function StockTechnicalChart({
 
   return (
     <Panel className="flex h-full flex-col overflow-hidden">
-      <div className="border-b border-[color:var(--border)] px-5 py-4">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-1">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-              Price Chart
-            </p>
-            <p className="text-sm text-[color:var(--muted-foreground)]">
-              Fokus pada struktur harga, support, resistance, dan overlay broker.
-            </p>
+      <div className="border-b border-[color:var(--border)] px-2 py-1.5 md:px-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <MiniTabs value={timeframe} defaultValue="150" onValueChange={setTimeframe}>
+              <MiniTabsList className="shrink-0">
+                {["20", "40", "60", "100", "150", "200"].map((value) => (
+                  <MiniTabsTrigger key={value} value={value} className="min-h-7 px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ring)]">
+                    {value}D
+                  </MiniTabsTrigger>
+                ))}
+              </MiniTabsList>
+            </MiniTabs>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant={showRsi ? "primary" : "secondary"}
-              size="sm"
-              onClick={() => setShowRsi((current) => !current)}
-            >
-              RSI
-            </Button>
-            <Button
-              variant={showEma ? "primary" : "secondary"}
-              size="sm"
-              onClick={() => setShowEma((current) => !current)}
-            >
-              EMA
-            </Button>
+          <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
-              onClick={() => onForeignOverlayChange(!showForeignOverlay)}
+              aria-pressed={showRsi}
+              onClick={() => setShowRsi((current) => !current)}
               className={cn(
-                "flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold uppercase tracking-wider transition-all",
-                showForeignOverlay
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500 ring-1 ring-inset ring-emerald-500/20"
-                  : "border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--muted-foreground)] hover:border-[color:var(--border-strong)] hover:text-[color:var(--foreground)]"
+                "min-h-7 rounded-lg px-2 text-[10px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ring)]",
+                showRsi ? "bg-[color:var(--brand)] text-white" : "border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]",
               )}
             >
-              <div className={cn("h-1.5 w-1.5 rounded-full", showForeignOverlay ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,1)]" : "bg-[color:var(--border-strong)]")} />
-              Foreign Accum
+              RSI
+            </button>
+            <button
+              type="button"
+              aria-pressed={showEma}
+              onClick={() => setShowEma((current) => !current)}
+              className={cn(
+                "min-h-7 rounded-lg px-2 text-[10px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ring)]",
+                showEma ? "bg-[color:var(--brand)] text-white" : "border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]",
+              )}
+            >
+              EMA
+            </button>
+            <button
+              type="button"
+              aria-pressed={showForeignOverlay}
+              onClick={() => onForeignOverlayChange(!showForeignOverlay)}
+              className={cn(
+                "flex min-h-7 items-center gap-1 rounded-lg px-2 text-[10px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ring)]",
+                showForeignOverlay ? "bg-emerald-500/10 text-emerald-600 ring-1 ring-inset ring-emerald-500/20" : "border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]",
+              )}
+            >
+              <span className={cn("h-1.5 w-1.5 rounded-full", showForeignOverlay ? "bg-emerald-500" : "bg-[color:var(--border-strong)]")} />
+              <span className="hidden sm:inline">Foreign</span>
+              <span className="sm:hidden">F</span>
             </button>
           </div>
-        </div>
-        <div className="mt-4">
-          <MiniTabs value={timeframe} defaultValue="150" onValueChange={setTimeframe}>
-            <MiniTabsList>
-              {["20", "40", "60", "100", "150", "200"].map((value) => (
-                <MiniTabsTrigger key={value} value={value}>
-                  {value}D
-                </MiniTabsTrigger>
-              ))}
-            </MiniTabsList>
-          </MiniTabs>
         </div>
       </div>
 
       <div
-        className="grid h-full min-h-0 gap-2 p-2"
+        className="grid h-full min-h-0 gap-0.5 p-1"
         style={{ gridTemplateRows: chartGridRows }}
       >
-        <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)]/35">
-          <div className="border-b border-[color:var(--border)] px-4 py-2">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
+        <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-xl border border-[color:var(--border)] bg-[color:var(--surface-subtle)]/35">
+          <div className="border-b border-[color:var(--border)] px-3 py-1">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
               Price
             </p>
           </div>
@@ -686,9 +685,9 @@ export function StockTechnicalChart({
           </div>
         </div>
 
-        <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)]/35">
-          <div className="border-b border-[color:var(--border)] px-4 py-2">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
+        <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-xl border border-[color:var(--border)] bg-[color:var(--surface-subtle)]/35">
+          <div className="border-b border-[color:var(--border)] px-3 py-1">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
               Volume
             </p>
           </div>
@@ -715,9 +714,9 @@ export function StockTechnicalChart({
           </ResponsiveContainer>
         </div>
 
-        <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)]/35">
-          <div className="border-b border-[color:var(--border)] px-4 py-2">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
+        <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-xl border border-[color:var(--border)] bg-[color:var(--surface-subtle)]/35">
+          <div className="border-b border-[color:var(--border)] px-3 py-1">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
               Net Foreign Flow
             </p>
           </div>
@@ -752,9 +751,9 @@ export function StockTechnicalChart({
         </div>
 
         {showRsi ? (
-          <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface-subtle)]/35">
-            <div className="border-b border-[color:var(--border)] px-4 py-2">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
+          <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-xl border border-[color:var(--border)] bg-[color:var(--surface-subtle)]/35">
+            <div className="border-b border-[color:var(--border)] px-3 py-1">
+              <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted-foreground)]">
                 RSI
               </p>
             </div>

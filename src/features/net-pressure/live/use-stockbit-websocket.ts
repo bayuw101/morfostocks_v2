@@ -1,33 +1,68 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { StockbitProto } from "@/features/net-pressure/live/stockbit-proto";
+import {
+  StockbitProto,
+  type DecodedMarketDataRow,
+} from "@/features/net-pressure/live/stockbit-proto";
 
 type ConnectionStatus = "CONNECTING" | "OPEN" | "CLOSING" | "CLOSED" | "ERROR";
+
+type QueuedMarketDataRow = DecodedMarketDataRow & {
+  timestamp: number;
+};
+
+export type StockbitWebSocketDiagnostics = {
+  framesReceived: number;
+  rowsDecoded: number;
+  rowsQueued: number;
+  decodeErrors: number;
+  lastFrameAt: number | null;
+  queueDepth: number;
+};
+
+const EMPTY_DIAGNOSTICS: StockbitWebSocketDiagnostics = {
+  framesReceived: 0,
+  rowsDecoded: 0,
+  rowsQueued: 0,
+  decodeErrors: 0,
+  lastFrameAt: null,
+  queueDepth: 0,
+};
 
 export function useStockbitWebSocket({
   token,
   defaultUrl = "wss://wss-jkt.trading.stockbit.com/ws",
+  diagnostics = false,
 }: {
   token: string;
   defaultUrl?: string;
+  diagnostics?: boolean;
 }) {
   const [url, setUrl] = useState(defaultUrl);
   const [status, setStatus] = useState<ConnectionStatus>("CLOSED");
   const socketRef = useRef<WebSocket | null>(null);
+  const messageQueueRef = useRef<QueuedMarketDataRow[]>([]);
+  const diagnosticsRef = useRef<StockbitWebSocketDiagnostics>({ ...EMPTY_DIAGNOSTICS });
 
-  // Lock-free message queue: WS pushes here, engine drains via drainQueue()
-  // No React state involved — eliminates per-message re-renders and data loss
-  const messageQueueRef = useRef<Array<Record<string, unknown>>>([]);
+  const queueDecoded = useCallback((buffer: ArrayBuffer, timestamp: number) => {
+    const stats = diagnosticsRef.current;
+    try {
+      const decoded = StockbitProto.decodeMarketData(new Uint8Array(buffer), {
+        includeRawPayloadHex: diagnostics,
+      });
+      stats.rowsDecoded += decoded.length;
+      for (let index = 0; index < decoded.length; index += 1) {
+        messageQueueRef.current.push({ ...decoded[index], timestamp });
+      }
+      stats.rowsQueued += decoded.length;
+    } catch {
+      stats.decodeErrors += 1;
+    }
+  }, [diagnostics]);
 
   const connect = useCallback(() => {
-    if (!token || !url) {
-      return;
-    }
-
-    if (socketRef.current?.readyState === WebSocket.OPEN) {
-      return;
-    }
+    if (!token || !url || socketRef.current?.readyState === WebSocket.OPEN) return;
 
     try {
       setStatus("CONNECTING");
@@ -35,59 +70,33 @@ export function useStockbitWebSocket({
       socket.binaryType = "arraybuffer";
       socketRef.current = socket;
 
-      socket.onopen = () => {
-        setStatus("OPEN");
-      };
-
+      socket.onopen = () => setStatus("OPEN");
       socket.onmessage = (event) => {
         const now = Date.now();
-        try {
-          if (event.data instanceof ArrayBuffer) {
-            const buffer = new Uint8Array(event.data);
-            const decoded = StockbitProto.decodeMarketData(buffer);
-            if (decoded.length > 0) {
-              const queue = messageQueueRef.current;
-              for (let i = 0; i < decoded.length; i++) {
-                queue.push({ ...decoded[i], timestamp: now });
-              }
-            }
-          } else if (typeof event.data === "string") {
-            messageQueueRef.current.push({ data: event.data, timestamp: now });
-          } else if (event.data instanceof Blob) {
-            event.data.arrayBuffer().then((ab) => {
-              const ts = Date.now();
-              const buffer = new Uint8Array(ab);
-              const decoded = StockbitProto.decodeMarketData(buffer);
-              if (decoded.length > 0) {
-                const queue = messageQueueRef.current;
-                for (let i = 0; i < decoded.length; i++) {
-                  queue.push({ ...decoded[i], timestamp: ts });
-                }
-              }
-            });
-          }
-        } catch {
-          // Silently drop malformed frames — don't pollute the queue
+        diagnosticsRef.current.framesReceived += 1;
+        diagnosticsRef.current.lastFrameAt = now;
+
+        if (event.data instanceof ArrayBuffer) {
+          queueDecoded(event.data, now);
+        } else if (typeof event.data === "string") {
+          messageQueueRef.current.push({ data: event.data, timestamp: now });
+          diagnosticsRef.current.rowsDecoded += 1;
+          diagnosticsRef.current.rowsQueued += 1;
+        } else if (event.data instanceof Blob) {
+          void event.data.arrayBuffer()
+            .then((buffer) => queueDecoded(buffer, Date.now()))
+            .catch(() => { diagnosticsRef.current.decodeErrors += 1; });
         }
       };
-
-      socket.onclose = () => {
-        setStatus("CLOSED");
-      };
-
-      socket.onerror = () => {
-        setStatus("ERROR");
-      };
+      socket.onclose = () => setStatus("CLOSED");
+      socket.onerror = () => setStatus("ERROR");
     } catch {
       setStatus("ERROR");
     }
-  }, [token, url]);
+  }, [queueDecoded, token, url]);
 
   const disconnect = useCallback(() => {
-    if (!socketRef.current) {
-      return;
-    }
-
+    if (!socketRef.current) return;
     setStatus("CLOSING");
     socketRef.current.close();
     socketRef.current = null;
@@ -95,25 +104,24 @@ export function useStockbitWebSocket({
   }, []);
 
   const sendMessage = useCallback((message: string | Uint8Array | ArrayBuffer) => {
-    if (socketRef.current?.readyState === WebSocket.OPEN) {
-      socketRef.current.send(message);
-    }
+    if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(message);
   }, []);
 
-  // Drain all queued messages — returns the batch and clears the queue.
-  // O(1) swap instead of splice/copy.
   const drainQueue = useCallback(() => {
     const queue = messageQueueRef.current;
-    if (queue.length === 0) return queue; // return same empty array — no alloc
+    if (queue.length === 0) return queue;
     messageQueueRef.current = [];
     return queue;
   }, []);
 
-  useEffect(() => {
-    return () => {
-      socketRef.current?.close();
-      socketRef.current = null;
-    };
+  const getDiagnostics = useCallback((): StockbitWebSocketDiagnostics => ({
+    ...diagnosticsRef.current,
+    queueDepth: messageQueueRef.current.length,
+  }), []);
+
+  useEffect(() => () => {
+    socketRef.current?.close();
+    socketRef.current = null;
   }, []);
 
   return {
@@ -124,5 +132,6 @@ export function useStockbitWebSocket({
     disconnect,
     sendMessage,
     drainQueue,
+    getDiagnostics,
   };
 }

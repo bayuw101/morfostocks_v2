@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { FileUp, Files } from "lucide-react";
+import { CloudDownload, FileUp, Files } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,23 @@ type OwnershipUploadResult =
       changeCount: number;
       changeSummary: OwnershipChangeSummary;
       previousSnapshotDate?: string | null;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+type OwnershipIdxSyncResult =
+  | {
+      ok: true;
+      year: number;
+      discoveredCount: number;
+      skippedCount: number;
+      importedCount: number;
+      failedCount: number;
+      imports: OwnershipUploadResult[];
+      skipped: Array<{ fileName: string; reason: string }>;
+      failures: Array<{ fileName: string; error: string }>;
     }
   | {
       ok: false;
@@ -64,10 +81,22 @@ function buildToastDescription(result: Extract<OwnershipUploadResult, { ok: true
       return `${result.changeSummary.added} added, ${result.changeSummary.increase} increase, ${result.changeSummary.decrease} decrease, ${result.changeSummary.removed} removed pada revisi snapshot ${result.snapshotDate}.`;
     }
 
-    return `Current state untuk ${result.snapshotDate} berhasil diganti ulang dari PDF terbaru.`;
+    return `Current state untuk ${result.snapshotDate} berhasil diganti ulang dari XLSX terbaru.`;
   }
 
-  return `${result.currentCount} holders latest-state berhasil di-seed dari PDF pertama.`;
+  return `${result.currentCount} holders latest-state berhasil di-seed dari XLSX pertama.`;
+}
+
+async function syncOwnershipFromIdx(year: number): Promise<Extract<OwnershipIdxSyncResult, { ok: true }>> {
+  const response = await fetch("/api/collectors/ownership/idx-sync", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ year }),
+  });
+  const payload = await response.json() as OwnershipIdxSyncResult & { message?: string };
+
+  if (response.ok && payload.ok) return payload;
+  throw new Error(payload.message ?? (!payload.ok ? payload.error : "IDX ownership sync gagal."));
 }
 
 async function uploadOwnershipFile(params: {
@@ -152,14 +181,16 @@ export function OwnershipUploadPanel() {
   const inputRef = React.useRef<HTMLInputElement | null>(null);
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [isIdxSyncing, setIsIdxSyncing] = React.useState(false);
   const [progress, setProgress] = React.useState(0);
   const [isDragActive, setIsDragActive] = React.useState(false);
   const [statusMessage, setStatusMessage] = React.useState(
-    "Upload PDF KSEI >1% secara manual untuk memperbarui latest state dan change log.",
+    "Upload XLSX KSEI >1% secara manual atau tarik otomatis dari IDX.",
   );
   const [result, setResult] = React.useState<OwnershipUploadResult | null>(null);
+  const [idxResult, setIdxResult] = React.useState<OwnershipIdxSyncResult | null>(null);
 
-  const status = isSubmitting
+  const status = isSubmitting || isIdxSyncing
     ? "running"
     : result?.ok
       ? "success"
@@ -167,9 +198,6 @@ export function OwnershipUploadPanel() {
         ? "error"
         : "idle";
 
-  function handleChooseFile() {
-    inputRef.current?.click();
-  }
 
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const nextFile = event.target.files?.[0] ?? null;
@@ -195,11 +223,11 @@ export function OwnershipUploadPanel() {
     setIsDragActive(false);
 
     const droppedFile = e.dataTransfer.files?.[0] ?? null;
-    if (droppedFile && droppedFile.type !== "application/pdf") {
+    if (droppedFile && !droppedFile.name.toLowerCase().endsWith(".xlsx")) {
       toast({
         tone: "error",
         title: "Format file tidak valid",
-        description: "Hanya dokumen PDF yang diizinkan untuk KSEI ownership.",
+        description: "Hanya dokumen XLSX yang diizinkan untuk KSEI ownership.",
       });
       return;
     }
@@ -213,22 +241,53 @@ export function OwnershipUploadPanel() {
     setStatusMessage(
       file
         ? `${file.name} siap di-upload.`
-        : "Upload PDF KSEI >1% secara manual untuk memperbarui latest state dan change log.",
+        : "Upload XLSX KSEI >1% secara manual untuk memperbarui latest state dan change log.",
     );
+  }
+
+  async function handleIdxSync() {
+    setIsIdxSyncing(true);
+    setResult(null);
+    setIdxResult(null);
+    setProgress(8);
+    const year = new Date().getFullYear();
+    setStatusMessage(`Mencari file ownership 1% IDX ${year}...`);
+
+    try {
+      const payload = await syncOwnershipFromIdx(year);
+      setIdxResult(payload);
+      setProgress(100);
+      setStatusMessage(
+        `IDX sync selesai: ${payload.importedCount} import, ${payload.skippedCount} skip, ${payload.failedCount} gagal.`,
+      );
+      toast({
+        tone: payload.failedCount > 0 ? "warning" : payload.importedCount > 0 ? "success" : "info",
+        title: "IDX ownership sync selesai",
+        description: `${payload.discoveredCount} file ditemukan; ${payload.importedCount} diimport berurutan, ${payload.skippedCount} sudah ada.`,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "IDX ownership sync gagal.";
+      setIdxResult({ ok: false, error: message });
+      setStatusMessage(message);
+      toast({ tone: "error", title: "IDX ownership sync gagal", description: message });
+    } finally {
+      setIsIdxSyncing(false);
+    }
   }
 
   async function handleSync() {
     if (!selectedFile) {
       toast({
         tone: "warning",
-        title: "PDF belum dipilih",
-        description: "Pilih file PDF KSEI >1% dulu sebelum menjalankan collector ownership.",
+        title: "XLSX belum dipilih",
+        description: "Pilih file XLSX KSEI >1% dulu sebelum menjalankan collector ownership.",
       });
       return;
     }
 
     setIsSubmitting(true);
     setResult(null);
+    setIdxResult(null);
     setProgress(4);
     setStatusMessage(`Uploading ${selectedFile.name}...`);
 
@@ -250,7 +309,7 @@ export function OwnershipUploadPanel() {
         },
         onProcessingStart: () => {
           setProgress((current) => Math.max(current, 72));
-          setStatusMessage("Parsing ownership PDF dan menghitung perubahan...");
+          setStatusMessage("Parsing ownership XLSX dan menghitung perubahan...");
         },
       });
 
@@ -282,14 +341,42 @@ export function OwnershipUploadPanel() {
       icon={<Files className="h-5 w-5" />}
       iconColor="#94693b"
       title="Ownership >1%"
-      description="Manual upload PDF KSEI untuk latest state dan ownership change log."
+      description="Manual upload XLSX KSEI untuk latest state dan ownership change log."
       status={status}
-      statusText={isSubmitting ? statusMessage : undefined}
-      progress={isSubmitting ? progress : undefined}
+      statusText={isSubmitting || isIdxSyncing ? statusMessage : undefined}
+      progress={isSubmitting || isIdxSyncing ? progress : undefined}
       onSync={() => void handleSync()}
-      syncDisabled={!selectedFile}
-      syncLabel="Upload ownership PDF"
+      syncDisabled={!selectedFile || isIdxSyncing}
+      syncLabel="Upload ownership XLSX"
     >
+      <div className="mb-4 rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface)] p-4 text-left shadow-sm">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-[color:var(--foreground)]">Auto sync dari IDX</p>
+            <p className="text-xs text-[color:var(--muted-foreground)]">
+              Cari file Kepemilikan Saham 1%, skip checksum yang sudah pernah diimport, lalu import file baru satu per satu sesuai urutan bulan.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleIdxSync()}
+            disabled={isSubmitting || isIdxSyncing}
+          >
+            <CloudDownload className="h-4 w-4" />
+            {isIdxSyncing ? "Syncing IDX..." : "Sync dari IDX"}
+          </Button>
+        </div>
+        {idxResult ? (
+          <div className="mt-3 rounded-xl bg-[color:var(--surface-subtle)] px-3 py-2 text-xs text-[color:var(--muted-foreground)]">
+            {idxResult.ok
+              ? `${idxResult.discoveredCount} ditemukan · ${idxResult.importedCount} import · ${idxResult.skippedCount} skip · ${idxResult.failedCount} gagal`
+              : idxResult.error}
+          </div>
+        ) : null}
+      </div>
+
       <label
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
@@ -305,7 +392,7 @@ export function OwnershipUploadPanel() {
         <input
           ref={inputRef}
           type="file"
-          accept="application/pdf,.pdf"
+          accept="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.xlsx"
           className="hidden"
           onChange={handleFileChange}
           disabled={isSubmitting}
@@ -322,8 +409,8 @@ export function OwnershipUploadPanel() {
             </div>
           ) : (
             <div className="space-y-1">
-              <p className="font-semibold text-[color:var(--foreground)]">Klik atau drag file PDF ke sini</p>
-              <p className="text-xs">Pilih satu file PDF KSEI kepemilikan saham investor di atas 1%.</p>
+              <p className="font-semibold text-[color:var(--foreground)]">Klik atau drag file XLSX ke sini</p>
+              <p className="text-xs">Pilih satu file XLSX KSEI kepemilikan saham investor di atas 1%.</p>
             </div>
           )}
         </div>

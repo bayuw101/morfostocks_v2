@@ -13,7 +13,7 @@ type AppShellProps = {
 
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
-  const isCanvasRoute = pathname.startsWith("/app/analysis/orderbook");
+  const isCanvasRoute = pathname.startsWith("/app/analysis/orderbook") || pathname.startsWith("/app/analysis/net-pressure");
 
   return (
     <div className="h-screen overflow-hidden bg-[color:var(--shell)]">

@@ -9,15 +9,15 @@ import type {
   OwnershipWriteRepository,
   ReferenceWriteRepository,
 } from "@/features/data-platform/repositories";
-import { parseOwnershipPdfBuffer } from "@/features/ownership/ownership-pdf-parser";
+import { parseOwnershipXlsxBuffer } from "@/features/ownership/ownership-xlsx-parser";
 import {
   buildOwnershipChanges,
   syncOwnershipUpload,
 } from "@/features/ownership/sync-ownership-upload";
 import type { OwnershipCurrentSnapshot, OwnershipHolding } from "@/features/ownership/types";
 
-async function readOwnershipPdfBuffer(fileName: string) {
-  const absolutePath = path.join(process.cwd(), "public", "ownership", fileName);
+async function readOwnershipXlsxBuffer(fileName: string) {
+  const absolutePath = path.join(process.cwd(), "docs", "ownership", fileName);
   return readFile(absolutePath);
 }
 
@@ -145,7 +145,7 @@ describe("syncOwnershipUpload", () => {
         }),
       ],
       snapshotDate: "2026-03-31",
-      sourceFileName: "3.pdf",
+      sourceFileName: "peng-04-00013-satu-persen.xlsx",
       sourceFileChecksum: "checksum-3",
     });
 
@@ -166,8 +166,8 @@ describe("syncOwnershipUpload", () => {
     async () => {
       const { repositories, replaceCurrentSnapshot, referenceEnsureStocks } = createRepositories(null);
       const result = await syncOwnershipUpload({
-        fileName: "1.pdf",
-        buffer: await readOwnershipPdfBuffer("1.pdf"),
+        fileName: "peng-02-00011-satu-persen.xlsx",
+        buffer: await readOwnershipXlsxBuffer("peng-02-00011-satu-persen.xlsx"),
         repositories,
       });
 
@@ -186,20 +186,20 @@ describe("syncOwnershipUpload", () => {
   );
 
   it(
-    "diffs same-day uploads and still records ownership changes when the PDF content changed",
+    "diffs month-by-month XLSX uploads and records ownership changes",
     async () => {
-      const baselineSnapshot = await parseOwnershipPdfBuffer(await readOwnershipPdfBuffer("1.pdf"));
+      const baselineSnapshot = await parseOwnershipXlsxBuffer(await readOwnershipXlsxBuffer("peng-02-00011-satu-persen.xlsx"));
       const { repositories } = createRepositories(
         createCurrentSnapshot({
           snapshotDate: baselineSnapshot.snapshotDate,
           rows: baselineSnapshot.rows,
-          sourceFileName: "1.pdf",
+          sourceFileName: "peng-02-00011-satu-persen.xlsx",
         }),
       );
 
       const result = await syncOwnershipUpload({
-        fileName: "2.pdf",
-        buffer: await readOwnershipPdfBuffer("2.pdf"),
+        fileName: "peng-03-00012-satu-persen.xlsx",
+        buffer: await readOwnershipXlsxBuffer("peng-03-00012-satu-persen.xlsx"),
         repositories,
       });
 
@@ -208,8 +208,8 @@ describe("syncOwnershipUpload", () => {
         return;
       }
 
-      expect(result.mode).toBe("replace_same_snapshot");
-      expect(result.snapshotDate).toBe("2026-02-27");
+      expect(result.mode).toBe("advanced_snapshot");
+      expect(result.snapshotDate).toBe("2026-03-31");
       expect(result.changeCount).toBeGreaterThan(0);
       expect(
         result.changeSummary.added +
@@ -224,20 +224,20 @@ describe("syncOwnershipUpload", () => {
   it(
     "rejects a file that matches the active current snapshot checksum",
     async () => {
-      const buffer = await readOwnershipPdfBuffer("1.pdf");
-      const baselineSnapshot = await parseOwnershipPdfBuffer(buffer);
+      const buffer = await readOwnershipXlsxBuffer("peng-02-00011-satu-persen.xlsx");
+      const baselineSnapshot = await parseOwnershipXlsxBuffer(buffer);
       const checksum = createHash("sha256").update(buffer).digest("hex");
       const { repositories } = createRepositories(
         createCurrentSnapshot({
           snapshotDate: baselineSnapshot.snapshotDate,
           rows: baselineSnapshot.rows,
-          sourceFileName: "1.pdf",
+          sourceFileName: "peng-02-00011-satu-persen.xlsx",
           sourceFileChecksum: checksum,
         }),
       );
 
       const result = await syncOwnershipUpload({
-        fileName: "1.pdf",
+        fileName: "peng-02-00011-satu-persen.xlsx",
         buffer,
         repositories,
       });
@@ -255,18 +255,18 @@ describe("syncOwnershipUpload", () => {
   it(
     "rejects uploads that move ownership state backwards in time",
     async () => {
-      const latestSnapshot = await parseOwnershipPdfBuffer(await readOwnershipPdfBuffer("3.pdf"));
+      const latestSnapshot = await parseOwnershipXlsxBuffer(await readOwnershipXlsxBuffer("peng-04-00013-satu-persen.xlsx"));
       const { repositories } = createRepositories(
         createCurrentSnapshot({
           snapshotDate: latestSnapshot.snapshotDate,
           rows: latestSnapshot.rows,
-          sourceFileName: "3.pdf",
+          sourceFileName: "peng-04-00013-satu-persen.xlsx",
         }),
       );
 
       const result = await syncOwnershipUpload({
-        fileName: "2.pdf",
-        buffer: await readOwnershipPdfBuffer("2.pdf"),
+        fileName: "peng-03-00012-satu-persen.xlsx",
+        buffer: await readOwnershipXlsxBuffer("peng-03-00012-satu-persen.xlsx"),
         repositories,
       });
 
@@ -284,17 +284,17 @@ describe("syncOwnershipUpload", () => {
     "rejects a file that has already been uploaded before",
     async () => {
       const { repositories } = createRepositories(null);
-      const buffer = await readOwnershipPdfBuffer("1.pdf");
+      const buffer = await readOwnershipXlsxBuffer("peng-02-00011-satu-persen.xlsx");
 
       const firstResult = await syncOwnershipUpload({
-        fileName: "1.pdf",
+        fileName: "peng-02-00011-satu-persen.xlsx",
         buffer,
         repositories,
       });
       expect(firstResult.ok).toBe(true);
 
       const duplicateResult = await syncOwnershipUpload({
-        fileName: "1.pdf",
+        fileName: "peng-02-00011-satu-persen.xlsx",
         buffer,
         repositories,
       });

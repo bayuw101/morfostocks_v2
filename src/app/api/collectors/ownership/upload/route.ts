@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   if (!(uploadedFile instanceof File)) {
     return Response.json(
       {
-        message: "PDF file wajib dikirim di field `file`.",
+        message: "XLSX file wajib dikirim di field `file`."
       },
       { status: 400 },
     );
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
   if (uploadedFile.size === 0) {
     return Response.json(
       {
-        message: "Uploaded ownership PDF is empty.",
+        message: "Uploaded ownership XLSX is empty."
       },
       { status: 400 },
     );
