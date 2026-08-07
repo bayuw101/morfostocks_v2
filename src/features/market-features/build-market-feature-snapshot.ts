@@ -3,6 +3,10 @@ import type {
   PostgresCommandExecutor,
 } from "@/features/data-platform/repositories";
 import { createUniverseSnapshot } from "@/features/market-data/build-universe-snapshot";
+import {
+  adjustOhlcForCorporateActions,
+  type PriceAdjustingCorporateAction,
+} from "@/features/market-data/corporate-action-adjustments";
 import { type UniversePolicy } from "@/features/market-data/universe-policy";
 import {
   buildBrokerFlowFeatureSnapshot,
@@ -18,6 +22,14 @@ import {
   buildSectorRotationFeatures,
   type SectorRotationFeature,
 } from "@/features/market-features/sector-rotation-features";
+
+type CorporateActionRecord = {
+  event_key: string;
+  stock_symbol: string;
+  action_type: PriceAdjustingCorporateAction["actionType"];
+  ex_date: string;
+  adjustment_factor: number;
+};
 
 type DailyOhlcRecord = {
   stock_symbol: string;
@@ -39,6 +51,11 @@ export type StockMarketFeatureRow = {
   price: PriceFeatureSnapshot | null;
   brokerFlow5d: BrokerFlowFeatureSnapshot | null;
   brokerFlow20d: BrokerFlowFeatureSnapshot | null;
+  corporateActionAdjustment: {
+    matchedActionKeys: string[];
+    unmatchedDiscontinuityDates: string[];
+    adjustmentVersion: string;
+  } | null;
 };
 
 export type MarketFeatureSnapshot = {
@@ -60,6 +77,33 @@ function normalizeRecord(row: DailyOhlcRecord): DailyOhlcPoint {
     value: Number(row.value),
     frequency: Number(row.frequency),
   };
+}
+
+export async function loadPriceAdjustingCorporateActions(params: {
+  postgres: PostgresCommandExecutor;
+  asOfDate: string;
+  availableAt?: string;
+}) {
+  const availabilityFilter = params.availableAt ? "AND available_at <= $2::timestamptz" : "";
+  return params.postgres.query<CorporateActionRecord>({
+    text: `
+      SELECT
+        event_key,
+        stock_symbol,
+        action_type,
+        ex_date::text AS ex_date,
+        adjustment_factor::double precision AS adjustment_factor
+      FROM market.corporate_actions
+      WHERE action_type IN ('stocksplit', 'stock_reverse', 'bonus', 'rightissue')
+        AND ex_date IS NOT NULL
+        AND adjustment_factor IS NOT NULL
+        AND adjustment_factor > 0
+        AND ex_date <= $1::date + INTERVAL '10 days'
+        ${availabilityFilter}
+      ORDER BY stock_symbol, ex_date, event_key
+    `,
+    values: params.availableAt ? [params.asOfDate, params.availableAt] : [params.asOfDate],
+  });
 }
 
 export async function loadPriceFeatureRows(params: {
@@ -113,7 +157,7 @@ export async function createMarketFeatureSnapshot(params: {
   decisionTs?: string;
   universePolicy?: UniversePolicy;
 }): Promise<MarketFeatureSnapshot> {
-  const [universe, ohlcRows, brokerRows] = await Promise.all([
+  const [universe, ohlcRows, brokerRows, corporateActionRows] = await Promise.all([
     createUniverseSnapshot({
       postgres: params.postgres,
       decisionDate: params.asOfDate,
@@ -127,6 +171,11 @@ export async function createMarketFeatureSnapshot(params: {
           windowDays: 20,
         })
       : Promise.resolve([]),
+    loadPriceAdjustingCorporateActions({
+      postgres: params.postgres,
+      asOfDate: params.asOfDate,
+      availableAt: params.decisionTs,
+    }),
   ]);
   const bySymbol = new Map<string, DailyOhlcPoint[]>();
   for (const record of ohlcRows) {
@@ -136,6 +185,18 @@ export async function createMarketFeatureSnapshot(params: {
     ]);
   }
 
+  const actionsBySymbol = new Map<string, PriceAdjustingCorporateAction[]>();
+  for (const action of corporateActionRows) {
+    actionsBySymbol.set(action.stock_symbol, [
+      ...(actionsBySymbol.get(action.stock_symbol) ?? []),
+      {
+        eventKey: action.event_key,
+        actionType: action.action_type,
+        exDate: action.ex_date,
+        adjustmentFactor: Number(action.adjustment_factor),
+      },
+    ]);
+  }
   const brokerPoints: BrokerFlowPoint[] = brokerRows.map((row) => ({
     tradeDate: row.trade_date,
     brokerCode: row.broker_code,
@@ -146,22 +207,33 @@ export async function createMarketFeatureSnapshot(params: {
     foreignSellValue: Number(row.foreign_sell_value),
   }));
   const brokerSymbols = new Set(brokerPoints.map((row) => row.stockSymbol));
-  const stocks: StockMarketFeatureRow[] = universe.rows.map((row) => ({
-    symbol: row.symbol,
-    sector: row.sector,
-    eligible: row.eligible,
-    exclusionReasons: row.exclusionReasons,
-    price: buildPriceFeatureSnapshot({
-      rows: bySymbol.get(row.symbol) ?? [],
-      asOfDate: params.asOfDate,
-    }),
-    brokerFlow5d: brokerSymbols.has(row.symbol)
-      ? buildBrokerFlowFeatureSnapshot({ rows: brokerPoints, symbol: row.symbol, asOfDate: params.asOfDate, windowDays: 5 })
-      : null,
-    brokerFlow20d: brokerSymbols.has(row.symbol)
-      ? buildBrokerFlowFeatureSnapshot({ rows: brokerPoints, symbol: row.symbol, asOfDate: params.asOfDate, windowDays: 20 })
-      : null,
-  }));
+  const stocks: StockMarketFeatureRow[] = universe.rows.map((row) => {
+    const rawRows = bySymbol.get(row.symbol) ?? [];
+    const adjustment = rawRows.length > 0
+      ? adjustOhlcForCorporateActions({ rows: rawRows, actions: actionsBySymbol.get(row.symbol) ?? [] })
+      : null;
+    return {
+      symbol: row.symbol,
+      sector: row.sector,
+      eligible: row.eligible,
+      exclusionReasons: row.exclusionReasons,
+      price: buildPriceFeatureSnapshot({
+        rows: adjustment?.rows ?? rawRows,
+        asOfDate: params.asOfDate,
+      }),
+      brokerFlow5d: brokerSymbols.has(row.symbol)
+        ? buildBrokerFlowFeatureSnapshot({ rows: brokerPoints, symbol: row.symbol, asOfDate: params.asOfDate, windowDays: 5 })
+        : null,
+      brokerFlow20d: brokerSymbols.has(row.symbol)
+        ? buildBrokerFlowFeatureSnapshot({ rows: brokerPoints, symbol: row.symbol, asOfDate: params.asOfDate, windowDays: 20 })
+        : null,
+      corporateActionAdjustment: adjustment ? {
+        matchedActionKeys: adjustment.matchedActionKeys,
+        unmatchedDiscontinuityDates: adjustment.unmatchedDiscontinuityDates,
+        adjustmentVersion: adjustment.adjustmentVersion,
+      } : null,
+    };
+  });
   const sectors = buildSectorRotationFeatures({
     asOfDate: params.asOfDate,
     members: stocks.map((stock) => ({
