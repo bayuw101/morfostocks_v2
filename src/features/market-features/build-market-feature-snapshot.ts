@@ -1,6 +1,14 @@
-import type { PostgresCommandExecutor } from "@/features/data-platform/repositories";
+import type {
+  BrokerFlowReadRepository,
+  PostgresCommandExecutor,
+} from "@/features/data-platform/repositories";
 import { createUniverseSnapshot } from "@/features/market-data/build-universe-snapshot";
 import { type UniversePolicy } from "@/features/market-data/universe-policy";
+import {
+  buildBrokerFlowFeatureSnapshot,
+  type BrokerFlowFeatureSnapshot,
+  type BrokerFlowPoint,
+} from "@/features/market-features/broker-flow-features";
 import {
   buildPriceFeatureSnapshot,
   type DailyOhlcPoint,
@@ -29,6 +37,8 @@ export type StockMarketFeatureRow = {
   eligible: boolean;
   exclusionReasons: string[];
   price: PriceFeatureSnapshot | null;
+  brokerFlow5d: BrokerFlowFeatureSnapshot | null;
+  brokerFlow20d: BrokerFlowFeatureSnapshot | null;
 };
 
 export type MarketFeatureSnapshot = {
@@ -98,16 +108,25 @@ export async function loadPriceFeatureRows(params: {
 
 export async function createMarketFeatureSnapshot(params: {
   postgres: PostgresCommandExecutor;
+  brokerFlow?: BrokerFlowReadRepository;
   asOfDate: string;
+  decisionTs?: string;
   universePolicy?: UniversePolicy;
 }): Promise<MarketFeatureSnapshot> {
-  const [universe, ohlcRows] = await Promise.all([
+  const [universe, ohlcRows, brokerRows] = await Promise.all([
     createUniverseSnapshot({
       postgres: params.postgres,
       decisionDate: params.asOfDate,
       policy: params.universePolicy,
     }),
     loadPriceFeatureRows({ postgres: params.postgres, asOfDate: params.asOfDate }),
+    params.brokerFlow
+      ? params.brokerFlow.getFeatureSourceRows({
+          to: params.asOfDate,
+          availableAt: params.decisionTs,
+          windowDays: 20,
+        })
+      : Promise.resolve([]),
   ]);
   const bySymbol = new Map<string, DailyOhlcPoint[]>();
   for (const record of ohlcRows) {
@@ -117,6 +136,16 @@ export async function createMarketFeatureSnapshot(params: {
     ]);
   }
 
+  const brokerPoints: BrokerFlowPoint[] = brokerRows.map((row) => ({
+    tradeDate: row.trade_date,
+    brokerCode: row.broker_code,
+    stockSymbol: row.stock_symbol,
+    allBuyValue: Number(row.all_buy_value),
+    allSellValue: Number(row.all_sell_value),
+    foreignBuyValue: Number(row.foreign_buy_value),
+    foreignSellValue: Number(row.foreign_sell_value),
+  }));
+  const brokerSymbols = new Set(brokerPoints.map((row) => row.stockSymbol));
   const stocks: StockMarketFeatureRow[] = universe.rows.map((row) => ({
     symbol: row.symbol,
     sector: row.sector,
@@ -126,6 +155,12 @@ export async function createMarketFeatureSnapshot(params: {
       rows: bySymbol.get(row.symbol) ?? [],
       asOfDate: params.asOfDate,
     }),
+    brokerFlow5d: brokerSymbols.has(row.symbol)
+      ? buildBrokerFlowFeatureSnapshot({ rows: brokerPoints, symbol: row.symbol, asOfDate: params.asOfDate, windowDays: 5 })
+      : null,
+    brokerFlow20d: brokerSymbols.has(row.symbol)
+      ? buildBrokerFlowFeatureSnapshot({ rows: brokerPoints, symbol: row.symbol, asOfDate: params.asOfDate, windowDays: 20 })
+      : null,
   }));
   const sectors = buildSectorRotationFeatures({
     asOfDate: params.asOfDate,

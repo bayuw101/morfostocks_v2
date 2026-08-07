@@ -41,7 +41,24 @@ export type BrokerFlowBrokerDailyRow = {
   total_net_value: string;
 };
 
+export type BrokerFlowFeatureSourceRow = {
+  trade_date: string;
+  broker_code: string;
+  stock_symbol: string;
+  all_buy_value: string;
+  all_sell_value: string;
+  foreign_buy_value: string;
+  foreign_sell_value: string;
+  ingested_at: string;
+};
+
 export interface BrokerFlowReadRepository {
+  getFeatureSourceRows(params: {
+    to: string;
+    availableAt?: string;
+    windowDays?: number;
+    stockSymbols?: string[];
+  }): Promise<BrokerFlowFeatureSourceRow[]>;
   listAvailableDates(params?: {
     from?: string;
     to?: string;
@@ -262,6 +279,40 @@ export function createBrokerFlowReadRepository(
   executor: ClickHouseCommandExecutor,
 ): BrokerFlowReadRepository {
   return {
+    async getFeatureSourceRows({ to, availableAt, windowDays = 20, stockSymbols }) {
+      const normalizedSymbols = normalizeTokens(stockSymbols, /^[A-Z][A-Z0-9]{1,9}$/);
+      const normalizedWindowDays = normalizeLimit(windowDays, 20, 120);
+      const availabilityClause = availableAt
+        ? `AND ingested_at <= parseDateTime64BestEffort(${quoteString(availableAt)}, 3)`
+        : "";
+
+      return executor.query<BrokerFlowFeatureSourceRow>(`
+        WITH available_dates AS (
+          SELECT DISTINCT trade_date
+          FROM analytics.broker_flow_daily
+          WHERE trade_date <= toDate(${quoteString(normalizeDateKey(to))})
+            ${availabilityClause}
+          ORDER BY trade_date DESC
+          LIMIT ${normalizedWindowDays}
+        )
+        SELECT
+          toString(trade_date) AS trade_date,
+          broker_code,
+          stock_symbol,
+          toString(argMax(all_buy_value, version)) AS all_buy_value,
+          toString(argMax(all_sell_value, version)) AS all_sell_value,
+          toString(argMax(foreign_buy_value, version)) AS foreign_buy_value,
+          toString(argMax(foreign_sell_value, version)) AS foreign_sell_value,
+          toString(max(ingested_at)) AS ingested_at
+        FROM analytics.broker_flow_daily
+        WHERE trade_date IN available_dates
+          ${availabilityClause}
+          ${buildInClause("stock_symbol", normalizedSymbols)}
+        GROUP BY trade_date, broker_code, stock_symbol
+        ORDER BY trade_date ASC, stock_symbol ASC, broker_code ASC
+      `);
+    },
+
     async listAvailableDates({ from, to, limit = 120 } = {}) {
       const rows = await executor.query<{ trade_date: string }>(`
         SELECT DISTINCT trade_date
