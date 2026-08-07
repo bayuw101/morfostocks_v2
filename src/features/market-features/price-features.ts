@@ -21,6 +21,7 @@ export type PriceFeatureSnapshot = {
   medianDailyFrequency20d: number | null;
   volumeRatio20d: number | null;
   realizedVolatility20d: number | null;
+  hasPriceDiscontinuity: boolean;
   corrupt: boolean;
 };
 
@@ -66,6 +67,10 @@ export function buildPriceFeatureSnapshot(params: {
     const previous = latest20[index]?.close;
     return previous && previous > 0 ? [row.close / previous - 1] : [];
   });
+  const hasPriceDiscontinuity = rows.slice(1).some((row, index) => {
+    const previous = rows[index]?.close;
+    return previous !== undefined && previous > 0 && Math.abs(row.close / previous - 1) >= 0.45;
+  });
   const corrupt = rows.some((row) =>
     row.open <= 0 || row.high <= 0 || row.low <= 0 || row.close <= 0 ||
     row.high < row.low || row.volume < 0 || row.value < 0 || row.frequency < 0
@@ -85,7 +90,8 @@ export function buildPriceFeatureSnapshot(params: {
       medianVolume20d !== null && previousMedianVolume20d !== null && previousMedianVolume20d > 0
         ? medianVolume20d / previousMedianVolume20d
         : null,
-    realizedVolatility20d: sampleVolatility(dailyReturns),
+    realizedVolatility20d: hasPriceDiscontinuity ? null : sampleVolatility(dailyReturns),
+    hasPriceDiscontinuity,
     corrupt,
   };
 }

@@ -26,7 +26,23 @@ describe("market feature primitives", () => {
     expect(feature?.sourceMaxTradingDate).toBe(asOfDate);
     expect(feature?.return5d).toBeCloseTo((1.01 ** 5 - 1) * 100, 8);
     expect(feature?.return20d).toBeCloseTo((1.01 ** 20 - 1) * 100, 8);
+    expect(feature?.hasPriceDiscontinuity).toBe(false);
     expect(feature?.corrupt).toBe(false);
+  });
+
+  it("flags split-like discontinuities instead of treating them as ordinary volatility", () => {
+    const rows = series({ startClose: 100, dailyChange: 0, days: 45 });
+    const last = rows.at(-1);
+    if (last) {
+      last.open = 50;
+      last.high = 50;
+      last.low = 50;
+      last.close = 50;
+    }
+    const feature = buildPriceFeatureSnapshot({ rows, asOfDate: last?.tradingDate ?? "" });
+
+    expect(feature?.hasPriceDiscontinuity).toBe(true);
+    expect(feature?.realizedVolatility20d).toBeNull();
   });
 
   it("builds broker-flow primitives from only the latest requested sessions", () => {
