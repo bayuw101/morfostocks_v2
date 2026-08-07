@@ -7,6 +7,7 @@ const schema = z.object({
   topK: z.number().int().min(1).max(100).optional().default(20),
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  minMedianDailyValue: z.number().nonnegative().optional().default(0),
 });
 
 export async function POST(request: Request) {

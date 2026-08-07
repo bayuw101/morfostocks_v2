@@ -35,6 +35,7 @@ export async function evaluateSnapshotSeries(params: {
   topK?: number;
   from?: string;
   to?: string;
+  minMedianDailyValue?: number;
 }): Promise<SnapshotSeriesEvaluation> {
   const filters: string[] = [];
   const values: string[] = [];
@@ -52,7 +53,12 @@ export async function evaluateSnapshotSeries(params: {
   });
   const snapshots: SnapshotSeriesEvaluation["snapshots"] = [];
   for (const row of rows) {
-    const observations = await loadBaselineDataset({ postgres: params.postgres, snapshotId: row.snapshot_id });
+    const loadedObservations = await loadBaselineDataset({ postgres: params.postgres, snapshotId: row.snapshot_id });
+    const observations = loadedObservations.map((observation) => ({
+      ...observation,
+      eligible: observation.eligible &&
+        (observation.medianDailyValue20d ?? 0) >= (params.minMedianDailyValue ?? 0),
+    }));
     const evaluation = evaluateBaseline({ observations, baseline: params.baseline, topK: params.topK });
     snapshots.push({
       snapshotId: row.snapshot_id,
