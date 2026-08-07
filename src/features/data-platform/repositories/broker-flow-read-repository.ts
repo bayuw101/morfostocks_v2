@@ -283,13 +283,13 @@ export function createBrokerFlowReadRepository(
       const normalizedSymbols = normalizeTokens(stockSymbols, /^[A-Z][A-Z0-9]{1,9}$/);
       const normalizedWindowDays = normalizeLimit(windowDays, 20, 120);
       const availabilityClause = availableAt
-        ? `AND ingested_at <= parseDateTime64BestEffort(${quoteString(availableAt)}, 3)`
+        ? `AND source_row.ingested_at <= parseDateTime64BestEffort(${quoteString(availableAt)}, 3)`
         : "";
 
       return executor.query<BrokerFlowFeatureSourceRow>(`
         WITH available_dates AS (
           SELECT DISTINCT trade_date
-          FROM analytics.broker_flow_daily
+          FROM analytics.broker_flow_daily AS source_row
           WHERE trade_date <= toDate(${quoteString(normalizeDateKey(to))})
             ${availabilityClause}
           ORDER BY trade_date DESC
@@ -304,7 +304,7 @@ export function createBrokerFlowReadRepository(
           toString(argMax(foreign_buy_value, version)) AS foreign_buy_value,
           toString(argMax(foreign_sell_value, version)) AS foreign_sell_value,
           toString(max(ingested_at)) AS ingested_at
-        FROM analytics.broker_flow_daily
+        FROM analytics.broker_flow_daily AS source_row
         WHERE trade_date IN available_dates
           ${availabilityClause}
           ${buildInClause("stock_symbol", normalizedSymbols)}
