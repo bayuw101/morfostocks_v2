@@ -1,5 +1,6 @@
 import type {
   BrokerReferenceInput,
+  CorporateActionInput,
   DataPlatformRepositories,
   StockReferenceInput,
 } from "@/features/data-platform/repositories";
@@ -15,6 +16,7 @@ import {
 
 const MAX_BROKER_ACTIVITY_PAGES = 20;
 const STOCK_INFO_CONCURRENCY = 6;
+const CORPORATE_ACTION_CONCURRENCY = 4;
 
 type BrokerTopResponse = {
   data?:
@@ -111,6 +113,13 @@ type StockbitCompanyInfo = {
 
 type StockbitCompanyInfoResponse = {
   data?: StockbitCompanyInfo;
+};
+
+type StockbitCorporateActionResponse = {
+  data?: Array<{
+    action_type?: string;
+    action_info?: Record<string, unknown>;
+  }>;
 };
 
 export type SyncReferenceUniverseOptions = {
@@ -211,6 +220,10 @@ function buildBrokerActivityUrl(params: { brokerCode: string; from: string; to: 
 
 function buildEmittenInfoUrl(symbol: string) {
   return `https://exodus.stockbit.com/emitten/${symbol}/info`;
+}
+
+function buildCorporateActionUrl(symbol: string) {
+  return `https://exodus.stockbit.com/corpaction/${encodeURIComponent(symbol)}?limit=30`;
 }
 
 function isValidEmitentSymbol(symbol: string) {
@@ -449,6 +462,70 @@ function mergeStockReferenceWithInfo(
   };
 }
 
+function normalizeCorporateActionEvents(params: {
+  symbol: string;
+  payload: StockbitCorporateActionResponse;
+  collectedAt: Date;
+}): CorporateActionInput[] {
+  return (params.payload.data ?? []).flatMap((entry) => {
+    const actionType = normalizeText(entry.action_type)?.toLowerCase();
+    if (!actionType || !isRecord(entry.action_info)) return [];
+    const action = entry.action_info[actionType];
+    if (!isRecord(action)) return [];
+    const sourceEventId = normalizeText(action[`${actionType}_id`]);
+    const revision = normalizeText(action[`${actionType}_datahash`]);
+    const eventKey = sourceEventId
+      ? `stockbit:${actionType}:${sourceEventId}`
+      : `stockbit:${actionType}:${params.symbol}:${revision ?? JSON.stringify(action)}`;
+    const cashValueRaw = normalizeText(action[`${actionType}_value`]);
+    const cashValue = cashValueRaw === null ? null : Number(cashValueRaw);
+
+    return [{
+      eventKey,
+      stockSymbol: params.symbol,
+      actionType,
+      sourceEventId,
+      active: toBooleanFlag(action[`${actionType}_active`]),
+      announcementDate: normalizeText(action[`${actionType}_created`]),
+      cumDate: normalizeText(action[`${actionType}_cumdate`]),
+      exDate: normalizeText(action[`${actionType}_exdate`]),
+      recordingDate: normalizeText(action[`${actionType}_recdate`]),
+      paymentDate: normalizeText(action[`${actionType}_paydate`]),
+      effectiveDate: normalizeText(action[`${actionType}_date`]) ?? normalizeText(action[`${actionType}_exdate`]),
+      cashValue: cashValue !== null && Number.isFinite(cashValue) ? cashValue : null,
+      currency: normalizeText(action[`${actionType}_currency`]),
+      publishedAt: normalizeText(action[`${actionType}_created`]),
+      sourceUpdatedAt: normalizeText(action[`${actionType}_lastupdate`]),
+      availableAt: params.collectedAt,
+      source: "stockbit",
+      sourceRevision: revision,
+      rawPayload: action,
+    }];
+  });
+}
+
+async function collectCorporateActions(options: {
+  stocks: StockReferenceInput[];
+  token: string;
+  fetchImpl: typeof fetch;
+  collectedAt: Date;
+}) {
+  const activeStocks = options.stocks.filter((stock) => stock.corpactionActive);
+  const results = await mapWithConcurrency(activeStocks, CORPORATE_ACTION_CONCURRENCY, async (stock) => {
+    try {
+      const payload = await fetchJsonOrThrow<StockbitCorporateActionResponse>(
+        buildCorporateActionUrl(stock.symbol), options.token, options.fetchImpl,
+      );
+      return normalizeCorporateActionEvents({ symbol: stock.symbol, payload, collectedAt: options.collectedAt });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/unauthorized|invalid stockbit token/i.test(message)) throw error;
+      return [];
+    }
+  });
+  return results.flat();
+}
+
 async function enrichStocksWithInfo(options: {
   stocks: StockReferenceInput[];
   token: string;
@@ -608,9 +685,16 @@ export async function syncReferenceUniverse(options: SyncReferenceUniverseOption
     onProgress: options.onProgress,
   });
   const stocks = stockInfoResult.stocks;
+  const corporateActions = await collectCorporateActions({
+    stocks,
+    token,
+    fetchImpl,
+    collectedAt,
+  });
 
   await options.repositories.reference.upsertBrokers(brokerUniverse);
   await options.repositories.reference.upsertStocks(stocks);
+  await options.repositories.reference.upsertCorporateActions?.(corporateActions);
 
   return {
     ok: true as const,
@@ -622,6 +706,8 @@ export async function syncReferenceUniverse(options: SyncReferenceUniverseOption
     stockInfoEnrichedCount: stockInfoResult.enrichedCount,
     stockInfoFailedCount: stockInfoResult.failedSymbols.length,
     stockInfoFailedSymbols: stockInfoResult.failedSymbols,
+    corporateActionStockCount: new Set(corporateActions.map((action) => action.stockSymbol)).size,
+    corporateActionEventCount: corporateActions.length,
     brokerCodes: brokerUniverse.map((broker) => broker.code),
     activityBrokerCodes: activityBrokers.map((broker) => broker.code),
     symbols: stocks.map((stock) => stock.symbol),

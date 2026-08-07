@@ -66,6 +66,7 @@ describe("syncReferenceUniverse", () => {
   it("supports top broker payloads wrapped in data.list", async () => {
     const upsertBrokers = vi.fn().mockResolvedValue(undefined);
     const upsertStocks = vi.fn().mockResolvedValue(undefined);
+    const upsertCorporateActions = vi.fn().mockResolvedValue(undefined);
 
     const fetchImpl = vi
       .fn<typeof fetch>()
@@ -203,6 +204,7 @@ describe("syncReferenceUniverse", () => {
           ensureStocks: vi.fn(),
           upsertBrokers,
           upsertStocks,
+          upsertCorporateActions,
         },
       },
     });
@@ -251,6 +253,7 @@ describe("syncReferenceUniverse", () => {
     try {
       const upsertBrokers = vi.fn().mockResolvedValue(undefined);
       const upsertStocks = vi.fn().mockResolvedValue(undefined);
+      const upsertCorporateActions = vi.fn().mockResolvedValue(undefined);
 
       const fetchImpl = vi
         .fn<typeof fetch>()
@@ -316,6 +319,7 @@ describe("syncReferenceUniverse", () => {
             ensureStocks: vi.fn(),
             upsertBrokers,
             upsertStocks,
+            upsertCorporateActions,
           },
         },
       });

@@ -84,6 +84,7 @@ function createRepositories(currentSnapshot: OwnershipCurrentSnapshot | null) {
   const referenceRepository: ReferenceWriteRepository = {
     ensureStocks: referenceEnsureStocks,
     upsertStocks: vi.fn(async () => undefined),
+    upsertCorporateActions: vi.fn(async () => undefined),
     upsertBrokers: vi.fn(async () => undefined),
   };
 

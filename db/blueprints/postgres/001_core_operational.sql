@@ -36,6 +36,36 @@ ALTER TABLE app.stocks ADD COLUMN IF NOT EXISTS catalogs_json JSONB NOT NULL DEF
 ALTER TABLE app.stocks ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'stockbit';
 ALTER TABLE app.stocks ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
 
+CREATE TABLE IF NOT EXISTS market.corporate_actions (
+    event_key TEXT PRIMARY KEY,
+    stock_symbol TEXT NOT NULL REFERENCES app.stocks(symbol) ON DELETE CASCADE,
+    action_type TEXT NOT NULL,
+    source_event_id TEXT,
+    is_active BOOLEAN NOT NULL DEFAULT FALSE,
+    announcement_date DATE,
+    cum_date DATE,
+    ex_date DATE,
+    recording_date DATE,
+    payment_date DATE,
+    effective_date DATE,
+    cash_value NUMERIC(24,8),
+    currency TEXT,
+    published_at TIMESTAMPTZ,
+    source_updated_at TIMESTAMPTZ,
+    available_at TIMESTAMPTZ NOT NULL,
+    source TEXT NOT NULL DEFAULT 'stockbit',
+    source_revision TEXT,
+    raw_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    ingested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS corporate_actions_symbol_ex_date_idx
+    ON market.corporate_actions (stock_symbol, ex_date DESC);
+
+CREATE INDEX IF NOT EXISTS corporate_actions_available_at_idx
+    ON market.corporate_actions (available_at DESC);
+
 CREATE TABLE IF NOT EXISTS app.brokers (
     code TEXT PRIMARY KEY,
     name TEXT NOT NULL,

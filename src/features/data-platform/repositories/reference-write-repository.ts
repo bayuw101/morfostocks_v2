@@ -31,6 +31,28 @@ export type StockReferenceInput = {
   metadata?: Record<string, unknown>;
 };
 
+export type CorporateActionInput = {
+  eventKey: string;
+  stockSymbol: string;
+  actionType: string;
+  sourceEventId?: string | null;
+  active?: boolean;
+  announcementDate?: string | null;
+  cumDate?: string | null;
+  exDate?: string | null;
+  recordingDate?: string | null;
+  paymentDate?: string | null;
+  effectiveDate?: string | null;
+  cashValue?: number | null;
+  currency?: string | null;
+  publishedAt?: string | null;
+  sourceUpdatedAt?: string | null;
+  availableAt: Date;
+  source?: string;
+  sourceRevision?: string | null;
+  rawPayload: Record<string, unknown>;
+};
+
 export type BrokerReferenceInput = {
   code: string;
   name: string;
@@ -47,6 +69,7 @@ export type BrokerReferenceInput = {
 export interface ReferenceWriteRepository {
   ensureStocks(symbols: string[]): Promise<void>;
   upsertStocks(stocks: StockReferenceInput[]): Promise<void>;
+  upsertCorporateActions?(actions: CorporateActionInput[]): Promise<void>;
   upsertBrokers(brokers: BrokerReferenceInput[]): Promise<void>;
 }
 
@@ -226,6 +249,47 @@ export function createReferenceWriteRepository(
       );
 
       await executor.execute(statement);
+    },
+
+    async upsertCorporateActions(actions) {
+      const byEventKey = new Map<string, SqlRow>();
+      for (const action of actions) {
+        const eventKey = action.eventKey.trim();
+        const stockSymbol = action.stockSymbol.trim().toUpperCase();
+        if (!eventKey || !stockSymbol) continue;
+        byEventKey.set(eventKey, {
+          event_key: eventKey,
+          stock_symbol: stockSymbol,
+          action_type: action.actionType.trim().toLowerCase(),
+          source_event_id: action.sourceEventId ?? null,
+          is_active: action.active ?? false,
+          announcement_date: action.announcementDate ?? null,
+          cum_date: action.cumDate ?? null,
+          ex_date: action.exDate ?? null,
+          recording_date: action.recordingDate ?? null,
+          payment_date: action.paymentDate ?? null,
+          effective_date: action.effectiveDate ?? null,
+          cash_value: action.cashValue ?? null,
+          currency: action.currency ?? null,
+          published_at: action.publishedAt ?? null,
+          source_updated_at: action.sourceUpdatedAt ?? null,
+          available_at: action.availableAt,
+          source: action.source ?? "stockbit",
+          source_revision: action.sourceRevision ?? null,
+          raw_payload: toJsonString(action.rawPayload),
+        });
+      }
+      const rows = Array.from(byEventKey.values());
+      if (rows.length === 0) return;
+      await executor.execute(buildBulkInsertStatement(
+        "market.corporate_actions",
+        ["event_key", "stock_symbol", "action_type", "source_event_id", "is_active", "announcement_date", "cum_date", "ex_date", "recording_date", "payment_date", "effective_date", "cash_value", "currency", "published_at", "source_updated_at", "available_at", "source", "source_revision", "raw_payload"],
+        rows,
+        {
+          conflictColumns: ["event_key"],
+          updateColumns: ["is_active", "announcement_date", "cum_date", "ex_date", "recording_date", "payment_date", "effective_date", "cash_value", "currency", "published_at", "source_updated_at", "available_at", "source_revision", "raw_payload"],
+        },
+      ));
     },
 
     async upsertBrokers(brokers) {
