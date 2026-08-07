@@ -1,11 +1,25 @@
 "use client";
 
 import * as React from "react";
-import { Globe } from "lucide-react";
+import { DatabaseZap, Globe } from "lucide-react";
 import { useStockbitAuth } from "@/components/providers/stockbit-auth-provider";
 import { useToast } from "@/components/providers/toast-provider";
+import { Button } from "@/components/ui/button";
 import { CollectorCard } from "@/features/collectors/components/collector-card";
 import { formatInteger } from "@/features/collectors/shared/collector-ui";
+
+type CorporateActionBackfillResponse = {
+  ok: boolean;
+  runId?: string;
+  status?: "completed" | "partial" | "failed";
+  requestedCount?: number;
+  processedCount?: number;
+  succeededCount?: number;
+  failedCount?: number;
+  failedSymbols?: string[];
+  importedEventCount?: number;
+  error?: string;
+};
 
 type ReferenceSyncResponse = {
   ok: boolean;
@@ -83,7 +97,9 @@ export function ReferenceSyncPanel({ from, to }: ReferenceSyncPanelProps) {
   const { auth, ready, isAuthenticated } = useStockbitAuth();
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [isBackfilling, setIsBackfilling] = React.useState(false);
   const [result, setResult] = React.useState<ReferenceSyncResponse | null>(null);
+  const [backfillResult, setBackfillResult] = React.useState<CorporateActionBackfillResponse | null>(null);
   const [statusMessage, setStatusMessage] = React.useState(
     "Sinkronkan broker universe lalu perkaya emitent dengan stock info Stockbit.",
   );
@@ -98,7 +114,7 @@ export function ReferenceSyncPanel({ from, to }: ReferenceSyncPanelProps) {
     activeCode: "",
   });
 
-  const status = isSubmitting
+  const status = isSubmitting || isBackfilling
     ? "running"
     : result?.ok
       ? "success"
@@ -126,6 +142,54 @@ export function ReferenceSyncPanel({ from, to }: ReferenceSyncPanelProps) {
         },
       ]
     : undefined;
+
+  async function handleCorporateActionBackfill() {
+    const accessToken = auth?.login?.accessToken;
+    if (!accessToken) {
+      toast({
+        tone: "error",
+        title: "Login Stockbit dibutuhkan",
+        description: "Corporate-action backfill membutuhkan sesi Stockbit aktif.",
+      });
+      return;
+    }
+
+    setIsBackfilling(true);
+    setBackfillResult(null);
+    setStatusMessage("Backfilling corporate actions untuk seluruh emitent...");
+
+    try {
+      const response = await fetch("/api/collectors/reference/corporate-actions/backfill", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({}),
+      });
+      const payload = await response.json() as CorporateActionBackfillResponse & { message?: string };
+      if (!response.ok || !payload.ok) {
+        throw new Error(payload.message ?? payload.error ?? "Corporate-action backfill gagal.");
+      }
+
+      setBackfillResult(payload);
+      setStatusMessage(
+        `Corporate-action backfill selesai: ${payload.importedEventCount ?? 0} events dari ${payload.succeededCount ?? 0} emitent.`,
+      );
+      toast({
+        tone: payload.failedCount ? "warning" : "success",
+        title: "Corporate-action backfill selesai",
+        description: `${payload.processedCount ?? 0}/${payload.requestedCount ?? 0} emitent diproses, ${payload.failedCount ?? 0} gagal.`,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Corporate-action backfill gagal.";
+      setBackfillResult({ ok: false, error: message });
+      setStatusMessage(message);
+      toast({ tone: "error", title: "Corporate-action backfill gagal", description: message });
+    } finally {
+      setIsBackfilling(false);
+    }
+  }
 
   async function handleSync() {
     const accessToken = auth?.login?.accessToken;
@@ -300,11 +364,39 @@ export function ReferenceSyncPanel({ from, to }: ReferenceSyncPanelProps) {
       title="Reference"
       description="Broker & emitent universe dari Stockbit"
       status={status}
-      statusText={isSubmitting ? statusMessage : undefined}
+      statusText={isSubmitting || isBackfilling ? statusMessage : undefined}
       progressRows={progressRows}
       onSync={() => void handleSync()}
-      syncDisabled={!ready || !isAuthenticated || !from || !to}
+      syncDisabled={!ready || !isAuthenticated || !from || !to || isBackfilling}
       syncLabel="Sync reference"
-    />
+    >
+      <div className="rounded-[18px] border border-[color:var(--border)] bg-[color:var(--surface)] p-4 shadow-sm">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-[color:var(--foreground)]">Corporate-action history</p>
+            <p className="text-xs text-[color:var(--muted-foreground)]">
+              Backfill maksimal 30 event Stockbit untuk seluruh emitent lokal. Event yang sudah ada akan di-upsert secara idempotent.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={!ready || !isAuthenticated || isSubmitting || isBackfilling}
+            onClick={() => void handleCorporateActionBackfill()}
+          >
+            <DatabaseZap className="h-4 w-4" />
+            {isBackfilling ? "Backfilling..." : "Backfill corporate actions"}
+          </Button>
+        </div>
+        {backfillResult ? (
+          <div className="mt-3 rounded-xl bg-[color:var(--surface-subtle)] px-3 py-2 text-xs text-[color:var(--muted-foreground)]">
+            {backfillResult.ok
+              ? `${backfillResult.importedEventCount ?? 0} events · ${backfillResult.succeededCount ?? 0} sukses · ${backfillResult.failedCount ?? 0} gagal`
+              : backfillResult.error}
+          </div>
+        ) : null}
+      </div>
+    </CollectorCard>
   );
 }
