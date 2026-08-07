@@ -352,6 +352,24 @@ CREATE TABLE IF NOT EXISTS market.model_experiments (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS market.model_predictions (
+    prediction_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    observation_id UUID NOT NULL REFERENCES market.neuron_observations(observation_id) ON DELETE CASCADE,
+    predicted_at TIMESTAMPTZ NOT NULL,
+    model_version TEXT NOT NULL,
+    feature_set_version TEXT NOT NULL,
+    universe_policy_version TEXT NOT NULL,
+    raw_predictions JSONB NOT NULL,
+    utility NUMERIC(18,8),
+    rank INTEGER,
+    display_score NUMERIC(10,4),
+    prediction_checksum TEXT NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(observation_id, model_version)
+);
+
+CREATE INDEX IF NOT EXISTS model_predictions_model_rank_idx ON market.model_predictions(model_version, rank);
+
 CREATE TABLE IF NOT EXISTS market.model_registry (
     model_version TEXT PRIMARY KEY,
     experiment_id UUID NOT NULL REFERENCES market.model_experiments(experiment_id),
