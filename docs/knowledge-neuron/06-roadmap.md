@@ -173,3 +173,96 @@ Agent flow:
 4. Build evidence packet.
 5. Generate explanation with citations.
 6. Optionally write thesis note to Obsidian.
+
+## Phase 1A — Stock Reference Cleanup
+
+This phase must happen before sector rotation is trusted.
+
+Validated issues:
+
+- 99 active stocks have missing sector metadata.
+- Suspicious invalid symbol `1` exists in `app.stocks`.
+
+Deliverables:
+
+1. Invalid symbol audit query.
+2. Cleanup or quarantine policy for invalid symbols.
+3. Missing-sector report.
+4. Optional manual mapping file:
+
+```txt
+docs/reference/stock-sector-overrides.md
+```
+
+Acceptance criteria:
+
+- invalid symbol count is known and excluded from feature generation
+- missing-sector count is reported per run
+- sector rotation builder does not silently include `(missing)` as a normal sector
+
+## Phase 1B — Sector Rotation MVP
+
+Build sector rotation from `market.daily_ohlc + app.stocks` first.
+
+Do not wait for graph DB.
+
+Deliverables:
+
+```txt
+src/features/market-features/sector-rotation-features.ts
+src/features/market-features/sector-rotation-repository.ts
+```
+
+Output:
+
+```txt
+market.sector_rotation_features
+```
+
+MVP metrics:
+
+- equal-weighted sector return 1D/5D/20D
+- relative strength vs market 1D/5D/20D
+- volume ratio 20D
+- advancing/declining breadth
+- breadth score
+- rotation score
+- rotation rank
+- excluded missing-sector count
+- excluded invalid-symbol count
+
+Initial rotation formula:
+
+```txt
+rotation_score =
+  0.35 * relative_strength_5d
++ 0.25 * relative_strength_20d
++ 0.20 * breadth_score
++ 0.20 * volume_expansion_score
+```
+
+Acceptance criteria:
+
+- daily reproducible sector ranking
+- transparent excluded symbol counts
+- no dependency on ownership data
+- no dependency on graph DB
+- query can explain why a sector ranks high
+
+## Phase 1C — ClickHouse Flow Validation
+
+Broker/trade/net-pressure flow appears to live outside Postgres. Validate ClickHouse schemas before adding flow-based sector rotation.
+
+Questions:
+
+- Which ClickHouse tables contain broker flow?
+- Which contain trade flow / net pressure?
+- Is symbol mapping clean?
+- What dates/windows are available?
+- Can flow be aggregated by sector reliably?
+
+Deliverable:
+
+```txt
+docs/knowledge-neuron/clickhouse-flow-validation.md
+```

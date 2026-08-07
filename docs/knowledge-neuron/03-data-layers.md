@@ -143,3 +143,134 @@ Ranking engine + AI agent retrieve:
 3. contradictory signals
 4. subgraph evidence
 5. raw metrics when needed
+
+## Validated Current Data Status — Sector Rotation
+
+Validation date: 2026-08-07.
+
+Current database has enough raw material to start a price/volume sector rotation MVP, but sector rotation is not yet computed as a dedicated feature/signal.
+
+### Stock Sector Coverage
+
+From `app.stocks`:
+
+| Metric | Count |
+|---|---:|
+| Total stocks | 1,006 |
+| With sector | 907 |
+| With industry | 907 |
+| With sub_sector | 907 |
+| Active stocks | 1,001 |
+
+Coverage: approximately **90.16%** have sector/industry/sub-sector metadata.
+
+### Sector Distribution
+
+| Sector | Stocks | Active |
+|---|---:|---:|
+| Barang Konsumen Non-Primer | 142 | 141 |
+| Barang Konsumen Primer | 126 | 126 |
+| Keuangan | 103 | 103 |
+| `(missing)` | 99 | 99 |
+| Barang Baku | 97 | 97 |
+| Energi | 83 | 82 |
+| Properti & Real Estat | 82 | 81 |
+| Perindustrian | 62 | 62 |
+| Infrastruktur | 58 | 57 |
+| Teknologi | 41 | 41 |
+| Transportasi & Logistik | 39 | 39 |
+| Kesehatan | 39 | 39 |
+| Others | 35 | 34 |
+
+### Available Raw Tables
+
+Postgres currently has:
+
+```txt
+market.daily_ohlc
+app.stocks
+app.brokers
+```
+
+No Postgres sector rotation feature table exists yet.
+
+Missing currently:
+
+```txt
+market.sector_rotation_features
+market.sector_signals
+```
+
+Broker flow sector rotation needs separate ClickHouse validation because broker/trade flow data does not appear as Postgres tables.
+
+### Known Data Quality Issues
+
+- 99 stocks have missing sector metadata.
+- There is a suspicious stock symbol: `1`.
+- Missing sector symbols should not silently pollute sector rotation scores.
+
+Policy recommendation:
+
+1. Exclude invalid symbols from sector rotation.
+2. Exclude missing-sector stocks from sector-level aggregates until enriched.
+3. Track excluded counts in every sector rotation run.
+4. Later, enrich missing sectors via reference collector or manual mapping.
+
+## Sector Rotation Feature MVP
+
+Create a price/volume based sector rotation feature first, before broker-flow sector rotation.
+
+Candidate table:
+
+```txt
+market.sector_rotation_features
+```
+
+Candidate fields:
+
+```ts
+{
+  sector,
+  date,
+  memberCount,
+  activeMemberCount,
+  excludedMissingSectorCount,
+  excludedInvalidSymbolCount,
+
+  equalWeightedReturn1d,
+  equalWeightedReturn5d,
+  equalWeightedReturn20d,
+
+  volumeRatio20d,
+  advancingCount,
+  decliningCount,
+  breadthScore,
+
+  marketReturn1d,
+  marketReturn5d,
+  marketReturn20d,
+  relativeStrength1d,
+  relativeStrength5d,
+  relativeStrength20d,
+
+  rotationScore,
+  rotationRank
+}
+```
+
+Initial formula:
+
+```txt
+rotation_score =
+  0.35 * relative_strength_5d
++ 0.25 * relative_strength_20d
++ 0.20 * breadth_score
++ 0.20 * volume_expansion_score
+```
+
+Later add:
+
+- broker flow sector score
+- net pressure sector score
+- ownership sector confirmation
+- Graphify/theme context

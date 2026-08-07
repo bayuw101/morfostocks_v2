@@ -83,3 +83,27 @@ With:
 - [ ] no ownership-as-primary mistake
 - [ ] reproducible scoring
 - [ ] audit-friendly raw evidence references
+
+## Sector Rotation Audit
+
+Before sector rotation is used in ranking:
+
+- [ ] `app.stocks` sector coverage is measured.
+- [ ] Missing-sector symbols are counted.
+- [ ] Invalid symbols are counted.
+- [ ] Invalid symbols are excluded from aggregates.
+- [ ] Missing-sector symbols are excluded or mapped intentionally.
+- [ ] `(missing)` is not treated as a real sector unless explicitly requested.
+- [ ] Every sector score includes member count and excluded count.
+- [ ] Rotation score formula is versioned.
+- [ ] Sector ranking can be reproduced for a historical date.
+- [ ] Sector rotation does not depend on monthly ownership.
+- [ ] Broker-flow sector rotation is only enabled after ClickHouse flow schema validation.
+
+Minimum recommended sector coverage before production use:
+
+```txt
+with_sector / total_active_stocks >= 90%
+```
+
+If below threshold, sector rotation is allowed for exploration but must show a data-quality warning.
