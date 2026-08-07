@@ -50,6 +50,10 @@ CREATE TABLE IF NOT EXISTS market.corporate_actions (
     effective_date DATE,
     cash_value NUMERIC(24,8),
     currency TEXT,
+    ratio_old NUMERIC(24,8),
+    ratio_new NUMERIC(24,8),
+    adjustment_factor NUMERIC(24,12),
+    subscription_price NUMERIC(24,8),
     published_at TIMESTAMPTZ,
     source_updated_at TIMESTAMPTZ,
     available_at TIMESTAMPTZ NOT NULL,
@@ -59,6 +63,11 @@ CREATE TABLE IF NOT EXISTS market.corporate_actions (
     ingested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE market.corporate_actions ADD COLUMN IF NOT EXISTS ratio_old NUMERIC(24,8);
+ALTER TABLE market.corporate_actions ADD COLUMN IF NOT EXISTS ratio_new NUMERIC(24,8);
+ALTER TABLE market.corporate_actions ADD COLUMN IF NOT EXISTS adjustment_factor NUMERIC(24,12);
+ALTER TABLE market.corporate_actions ADD COLUMN IF NOT EXISTS subscription_price NUMERIC(24,8);
 
 CREATE INDEX IF NOT EXISTS corporate_actions_symbol_ex_date_idx
     ON market.corporate_actions (stock_symbol, ex_date DESC);

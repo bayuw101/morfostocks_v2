@@ -45,6 +45,10 @@ export type CorporateActionInput = {
   effectiveDate?: string | null;
   cashValue?: number | null;
   currency?: string | null;
+  ratioOld?: number | null;
+  ratioNew?: number | null;
+  adjustmentFactor?: number | null;
+  subscriptionPrice?: number | null;
   publishedAt?: string | null;
   sourceUpdatedAt?: string | null;
   availableAt: Date;
@@ -286,6 +290,10 @@ export function createReferenceWriteRepository(
           effective_date: action.effectiveDate ?? null,
           cash_value: action.cashValue ?? null,
           currency: action.currency ?? null,
+          ratio_old: action.ratioOld ?? null,
+          ratio_new: action.ratioNew ?? null,
+          adjustment_factor: action.adjustmentFactor ?? null,
+          subscription_price: action.subscriptionPrice ?? null,
           published_at: action.publishedAt ?? null,
           source_updated_at: action.sourceUpdatedAt ?? null,
           available_at: action.availableAt,
@@ -298,11 +306,11 @@ export function createReferenceWriteRepository(
       if (rows.length === 0) return;
       await executor.execute(buildBulkInsertStatement(
         "market.corporate_actions",
-        ["event_key", "stock_symbol", "action_type", "source_event_id", "is_active", "announcement_date", "cum_date", "ex_date", "recording_date", "payment_date", "effective_date", "cash_value", "currency", "published_at", "source_updated_at", "available_at", "source", "source_revision", "raw_payload"],
+        ["event_key", "stock_symbol", "action_type", "source_event_id", "is_active", "announcement_date", "cum_date", "ex_date", "recording_date", "payment_date", "effective_date", "cash_value", "currency", "ratio_old", "ratio_new", "adjustment_factor", "subscription_price", "published_at", "source_updated_at", "available_at", "source", "source_revision", "raw_payload"],
         rows,
         {
           conflictColumns: ["event_key"],
-          updateColumns: ["is_active", "announcement_date", "cum_date", "ex_date", "recording_date", "payment_date", "effective_date", "cash_value", "currency", "published_at", "source_updated_at", "available_at", "source_revision", "raw_payload"],
+          updateColumns: ["is_active", "announcement_date", "cum_date", "ex_date", "recording_date", "payment_date", "effective_date", "cash_value", "currency", "ratio_old", "ratio_new", "adjustment_factor", "subscription_price", "published_at", "source_updated_at", "available_at", "source_revision", "raw_payload"],
         },
       ));
     },

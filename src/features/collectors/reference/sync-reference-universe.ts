@@ -477,8 +477,15 @@ function normalizeCorporateActionEvents(params: {
     const eventKey = sourceEventId
       ? `stockbit:${actionType}:${sourceEventId}`
       : `stockbit:${actionType}:${params.symbol}:${revision ?? JSON.stringify(action)}`;
-    const cashValueRaw = normalizeText(action[`${actionType}_value`]);
-    const cashValue = cashValueRaw === null ? null : Number(cashValueRaw);
+    const numeric = (value: unknown) => {
+      const parsed = Number(value);
+      return Number.isFinite(parsed) && parsed !== 0 ? parsed : null;
+    };
+    const cashValue = numeric(action[`${actionType}_value`]);
+    const ratioOld = numeric(action[`${actionType}_old`]) ?? numeric(action.stocksplit_old);
+    const ratioNew = numeric(action[`${actionType}_new`]) ?? numeric(action.stocksplit_new);
+    const adjustmentFactor = numeric(action[`${actionType}_factor`]) ?? numeric(action.stocksplit_factor);
+    const subscriptionPrice = numeric(action[`${actionType}_price`]);
 
     return [{
       eventKey,
@@ -494,6 +501,10 @@ function normalizeCorporateActionEvents(params: {
       effectiveDate: normalizeText(action[`${actionType}_date`]) ?? normalizeText(action[`${actionType}_exdate`]),
       cashValue: cashValue !== null && Number.isFinite(cashValue) ? cashValue : null,
       currency: normalizeText(action[`${actionType}_currency`]),
+      ratioOld,
+      ratioNew,
+      adjustmentFactor,
+      subscriptionPrice,
       publishedAt: normalizeText(action[`${actionType}_created`]),
       sourceUpdatedAt: normalizeText(action[`${actionType}_lastupdate`]),
       availableAt: params.collectedAt,
