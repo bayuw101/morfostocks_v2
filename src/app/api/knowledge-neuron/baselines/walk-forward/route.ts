@@ -1,0 +1,5 @@
+import { z } from "zod";
+import { createPostgresExecutor } from "@/features/data-platform/runtime";
+import { evaluateWalkForwardBaseline } from "@/features/model-evaluation/evaluate-walk-forward-baselines";
+const schema=z.object({baseline:z.enum(["momentum_20d","sector_neutral_momentum","flow_aware_swing_v0","normalized_swing_v1"]),topK:z.number().int().min(1).max(100).optional().default(20),minMedianDailyValue:z.number().nonnegative().optional().default(0),minTrainMonths:z.number().int().min(3).optional().default(6),validationMonths:z.number().int().min(1).optional().default(2),testMonths:z.number().int().min(1).optional().default(2),embargoMonths:z.number().int().min(0).optional().default(1)});
+export async function POST(request:Request){const parsed=schema.safeParse(await request.json().catch(()=>null));if(!parsed.success)return Response.json({message:"Invalid payload."},{status:400});return Response.json({ok:true,...await evaluateWalkForwardBaseline({postgres:createPostgresExecutor(),...parsed.data})});}
