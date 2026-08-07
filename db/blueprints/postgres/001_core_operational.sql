@@ -277,6 +277,60 @@ END $$;
 CREATE INDEX IF NOT EXISTS fundamental_dividend_history_symbol_date_idx
     ON market.fundamental_dividend_history (stock_symbol, snapshot_date DESC, dividend_year DESC);
 
+CREATE TABLE IF NOT EXISTS market.universe_snapshots (
+    snapshot_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    decision_date DATE NOT NULL,
+    decision_ts TIMESTAMPTZ NOT NULL,
+    universe_policy_version TEXT NOT NULL,
+    summary JSONB NOT NULL,
+    snapshot_checksum TEXT NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS market.eligibility_decisions (
+    snapshot_id UUID NOT NULL REFERENCES market.universe_snapshots(snapshot_id) ON DELETE CASCADE,
+    stock_symbol TEXT NOT NULL REFERENCES app.stocks(symbol) ON DELETE CASCADE,
+    eligible BOOLEAN NOT NULL,
+    exclusion_reasons JSONB NOT NULL DEFAULT '[]'::jsonb,
+    sector TEXT,
+    price_history_days INTEGER NOT NULL DEFAULT 0,
+    median_daily_value NUMERIC(24,4),
+    median_daily_frequency NUMERIC(24,4),
+    latest_trading_date DATE,
+    quality_flags JSONB NOT NULL DEFAULT '[]'::jsonb,
+    PRIMARY KEY (snapshot_id, stock_symbol)
+);
+
+CREATE TABLE IF NOT EXISTS market.neuron_observations (
+    observation_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    snapshot_id UUID NOT NULL REFERENCES market.universe_snapshots(snapshot_id) ON DELETE CASCADE,
+    stock_symbol TEXT NOT NULL REFERENCES app.stocks(symbol) ON DELETE CASCADE,
+    feature_set_version TEXT NOT NULL,
+    source_max_available_at TIMESTAMPTZ,
+    features JSONB NOT NULL,
+    missing_mask JSONB NOT NULL DEFAULT '{}'::jsonb,
+    quality_flags JSONB NOT NULL DEFAULT '[]'::jsonb,
+    lineage JSONB NOT NULL DEFAULT '[]'::jsonb,
+    observation_checksum TEXT NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (snapshot_id, stock_symbol, feature_set_version)
+);
+
+CREATE TABLE IF NOT EXISTS market.neuron_labels (
+    observation_id UUID NOT NULL REFERENCES market.neuron_observations(observation_id) ON DELETE CASCADE,
+    label_set_version TEXT NOT NULL,
+    outcome_available_at DATE NOT NULL,
+    labels JSONB NOT NULL,
+    adjustment_event_keys JSONB NOT NULL DEFAULT '[]'::jsonb,
+    label_checksum TEXT NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (observation_id, label_set_version)
+);
+
+CREATE INDEX IF NOT EXISTS universe_snapshots_decision_date_idx ON market.universe_snapshots(decision_date DESC);
+CREATE INDEX IF NOT EXISTS neuron_observations_symbol_idx ON market.neuron_observations(stock_symbol, created_at DESC);
+CREATE INDEX IF NOT EXISTS neuron_labels_outcome_available_idx ON market.neuron_labels(outcome_available_at DESC);
+
 CREATE TABLE IF NOT EXISTS market.ownership_current (
     snapshot_date DATE NOT NULL,
     stock_symbol TEXT NOT NULL REFERENCES app.stocks(symbol) ON DELETE CASCADE,
