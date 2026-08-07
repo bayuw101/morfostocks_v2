@@ -75,6 +75,20 @@ CREATE INDEX IF NOT EXISTS corporate_actions_symbol_ex_date_idx
 CREATE INDEX IF NOT EXISTS corporate_actions_available_at_idx
     ON market.corporate_actions (available_at DESC);
 
+CREATE TABLE IF NOT EXISTS market.corporate_action_collection_runs (
+    run_id UUID PRIMARY KEY,
+    status TEXT NOT NULL,
+    requested_count INTEGER NOT NULL DEFAULT 0,
+    processed_count INTEGER NOT NULL DEFAULT 0,
+    imported_event_count INTEGER NOT NULL DEFAULT 0,
+    failed_symbols JSONB NOT NULL DEFAULT '[]'::jsonb,
+    started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS corporate_action_collection_runs_started_at_idx
+    ON market.corporate_action_collection_runs (started_at DESC);
+
 CREATE TABLE IF NOT EXISTS app.brokers (
     code TEXT PRIMARY KEY,
     name TEXT NOT NULL,

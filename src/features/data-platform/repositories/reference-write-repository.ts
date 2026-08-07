@@ -71,6 +71,9 @@ export type BrokerReferenceInput = {
 };
 
 export interface ReferenceWriteRepository {
+  listValidStockSymbols?(): Promise<string[]>;
+  createCorporateActionRun?(params: { runId: string; requestedCount: number }): Promise<void>;
+  finishCorporateActionRun?(params: { runId: string; status: "completed" | "partial" | "failed"; processedCount: number; failedSymbols: string[]; importedEventCount: number }): Promise<void>;
   listCorporateActionActiveSymbols?(): Promise<string[]>;
   ensureStocks(symbols: string[]): Promise<void>;
   upsertStocks(stocks: StockReferenceInput[]): Promise<void>;
@@ -86,6 +89,28 @@ export function createReferenceWriteRepository(
   executor: PostgresCommandExecutor,
 ): ReferenceWriteRepository {
   return {
+    async listValidStockSymbols() {
+      const rows = await executor.query<{ symbol: string }>({
+        text: `SELECT symbol FROM app.stocks WHERE symbol ~ '^[A-Z][A-Z0-9]{1,9}$' ORDER BY symbol`,
+        values: [],
+      });
+      return rows.map((row) => row.symbol);
+    },
+
+    async createCorporateActionRun({ runId, requestedCount }) {
+      await executor.execute({
+        text: `INSERT INTO market.corporate_action_collection_runs (run_id, status, requested_count) VALUES ($1::uuid, 'running', $2)`,
+        values: [runId, requestedCount],
+      });
+    },
+
+    async finishCorporateActionRun({ runId, status, processedCount, failedSymbols, importedEventCount }) {
+      await executor.execute({
+        text: `UPDATE market.corporate_action_collection_runs SET status=$2, processed_count=$3, failed_symbols=$4::jsonb, imported_event_count=$5, completed_at=NOW() WHERE run_id=$1::uuid`,
+        values: [runId, status, processedCount, JSON.stringify(failedSymbols), importedEventCount],
+      });
+    },
+
     async listCorporateActionActiveSymbols() {
       const rows = await executor.query<{ symbol: string }>({
         text: `
