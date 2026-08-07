@@ -1,5 +1,0 @@
-Last run: 2026-08-07T11:30:06+0700
-Phase: 1:Reference
-Status: partial
-Message: Failed phases: 1:Reference 2:OHLCV 3:BrokerFlow 4:Fundamental 5:TradeFlow — 0 min
-Log: /home/bayw/Documents/Morfosis/morfostocks/logs/collected-2026-08-07.log
