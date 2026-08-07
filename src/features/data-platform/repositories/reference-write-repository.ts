@@ -67,6 +67,7 @@ export type BrokerReferenceInput = {
 };
 
 export interface ReferenceWriteRepository {
+  listCorporateActionActiveSymbols?(): Promise<string[]>;
   ensureStocks(symbols: string[]): Promise<void>;
   upsertStocks(stocks: StockReferenceInput[]): Promise<void>;
   upsertCorporateActions?(actions: CorporateActionInput[]): Promise<void>;
@@ -81,6 +82,20 @@ export function createReferenceWriteRepository(
   executor: PostgresCommandExecutor,
 ): ReferenceWriteRepository {
   return {
+    async listCorporateActionActiveSymbols() {
+      const rows = await executor.query<{ symbol: string }>({
+        text: `
+          SELECT symbol
+          FROM app.stocks
+          WHERE corpaction_active = true
+            AND symbol ~ '^[A-Z][A-Z0-9]{1,9}$'
+          ORDER BY symbol ASC
+        `,
+        values: [],
+      });
+      return rows.map((row) => row.symbol);
+    },
+
     async ensureStocks(symbols) {
       const normalizedSymbols = Array.from(
         new Set(

@@ -510,7 +510,9 @@ async function collectCorporateActions(options: {
   fetchImpl: typeof fetch;
   collectedAt: Date;
 }) {
-  const activeStocks = options.stocks.filter((stock) => stock.corpactionActive);
+  const activeStocks = Array.from(new Map(
+    options.stocks.filter((stock) => stock.corpactionActive).map((stock) => [stock.symbol, stock]),
+  ).values());
   const results = await mapWithConcurrency(activeStocks, CORPORATE_ACTION_CONCURRENCY, async (stock) => {
     try {
       const payload = await fetchJsonOrThrow<StockbitCorporateActionResponse>(
@@ -685,8 +687,13 @@ export async function syncReferenceUniverse(options: SyncReferenceUniverseOption
     onProgress: options.onProgress,
   });
   const stocks = stockInfoResult.stocks;
+  const persistedActiveSymbols = await options.repositories.reference.listCorporateActionActiveSymbols?.() ?? [];
+  const corporateActionStocks = Array.from(new Map([
+    ...stocks.filter((stock) => stock.corpactionActive).map((stock) => [stock.symbol, stock] as const),
+    ...persistedActiveSymbols.map((symbol) => [symbol, { symbol, corpactionActive: true } as StockReferenceInput] as const),
+  ]).values());
   const corporateActions = await collectCorporateActions({
-    stocks,
+    stocks: corporateActionStocks,
     token,
     fetchImpl,
     collectedAt,
