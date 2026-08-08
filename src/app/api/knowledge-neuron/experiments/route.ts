@@ -1,0 +1,1 @@
+import{createPostgresExecutor}from"@/features/data-platform/runtime";import{listModelExperiments}from"@/features/model-evaluation/experiment-registry-read";export async function GET(){return Response.json({ok:true,experiments:await listModelExperiments(createPostgresExecutor())});}
