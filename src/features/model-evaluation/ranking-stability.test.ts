@@ -1,0 +1,1 @@
+import{describe,expect,it}from"vitest";import{rankingStability}from"@/features/model-evaluation/ranking-stability";describe("ranking stability",()=>{it("reports overlap turnover and shift",()=>{expect(rankingStability({previous:["A","B","C"],current:["B","A","D"],k:3})).toEqual({overlapCount:2,overlapRatio:2/3,turnover:1/3,meanAbsoluteRankShift:1});});});
