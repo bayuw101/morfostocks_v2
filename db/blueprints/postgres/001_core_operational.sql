@@ -36,6 +36,24 @@ ALTER TABLE app.stocks ADD COLUMN IF NOT EXISTS catalogs_json JSONB NOT NULL DEF
 ALTER TABLE app.stocks ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'stockbit';
 ALTER TABLE app.stocks ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
 
+CREATE TABLE IF NOT EXISTS market.security_reference_history (
+    id BIGSERIAL PRIMARY KEY,
+    symbol TEXT NOT NULL REFERENCES app.stocks(symbol) ON DELETE CASCADE,
+    name TEXT,
+    sector TEXT,
+    industry TEXT,
+    sub_sector TEXT,
+    status TEXT,
+    is_active BOOLEAN NOT NULL,
+    is_tradeable BOOLEAN NOT NULL,
+    source TEXT NOT NULL,
+    available_at TIMESTAMPTZ NOT NULL,
+    reference_hash TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(symbol, reference_hash)
+);
+CREATE INDEX IF NOT EXISTS security_reference_history_symbol_available_idx ON market.security_reference_history(symbol,available_at DESC);
+
 CREATE TABLE IF NOT EXISTS market.corporate_actions (
     event_key TEXT PRIMARY KEY,
     stock_symbol TEXT NOT NULL REFERENCES app.stocks(symbol) ON DELETE CASCADE,
