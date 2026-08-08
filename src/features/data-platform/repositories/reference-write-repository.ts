@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import type {
   PostgresCommandExecutor,
   SqlValue,
@@ -293,6 +295,31 @@ export function createReferenceWriteRepository(
       );
 
       await executor.execute(statement);
+
+      for (const stock of stocks) {
+        const symbol = stock.symbol.trim().toUpperCase();
+        if (!symbol) continue;
+        const state = {
+          symbol,
+          name: stock.name ?? null,
+          sector: stock.sector ?? null,
+          industry: stock.industry ?? stock.subSector ?? null,
+          sub_sector: stock.subSector ?? stock.industry ?? null,
+          status: stock.status ?? null,
+          is_active: stock.isActive ?? true,
+          is_tradeable: stock.isTradeable ?? true,
+          source: stock.source ?? "stockbit",
+        };
+        await executor.execute({
+          text: `INSERT INTO market.security_reference_history (
+            symbol,name,sector,industry,sub_sector,status,is_active,is_tradeable,source,available_at,reference_hash
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+          ON CONFLICT (symbol,reference_hash) DO NOTHING`,
+          values: [symbol,state.name,state.sector,state.industry,state.sub_sector,state.status,
+            state.is_active,state.is_tradeable,state.source,stock.lastSeenAt ?? new Date(),
+            createHash("sha256").update(JSON.stringify(state)).digest("hex")],
+        });
+      }
     },
 
     async upsertCorporateActions(actions) {
