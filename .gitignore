@@ -2,9 +2,13 @@
 .next-stale-buildcheck
 node_modules
 dist
+.local/
 coverage
 .env
 *.tsbuildinfo
 teamviewer.deb
 logs/*.log
 logs/.last-collect-status
+logs/.*.lock
+logs/.*.pid
+logs/*-errors.jsonl

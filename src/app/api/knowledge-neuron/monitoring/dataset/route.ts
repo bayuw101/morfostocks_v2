@@ -1,1 +1,0 @@
-import{createPostgresExecutor}from"@/features/data-platform/runtime";import{monitorDatasetQuality}from"@/features/model-evaluation/monitor-dataset-quality";export async function GET(){return Response.json({ok:true,...await monitorDatasetQuality(createPostgresExecutor())});}

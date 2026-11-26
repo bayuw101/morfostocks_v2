@@ -1,1 +1,0 @@
-import{createPostgresExecutor}from"@/features/data-platform/runtime";import{runAblationReport}from"@/features/model-evaluation/run-ablation-report";export async function GET(){return Response.json({ok:true,...await runAblationReport(createPostgresExecutor())});}

@@ -140,7 +140,7 @@ describe("syncReferenceUniverse", () => {
           { status: 200, headers: { "Content-Type": "application/json" } },
         ),
       );
-    fetchImpl.mockResolvedValueOnce(
+    fetchImpl.mockResolvedValue(
       new Response(
         JSON.stringify({
           data: {

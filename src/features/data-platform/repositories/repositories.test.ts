@@ -177,13 +177,14 @@ describe("data platform write repositories", () => {
       },
     ]);
 
-    expect(execute).toHaveBeenCalledTimes(2);
+    expect(execute).toHaveBeenCalledTimes(3);
     expect(execute.mock.calls[0]?.[0].text).toContain('INSERT INTO "app"."brokers"');
     expect(execute.mock.calls[0]?.[0].text).toContain('ON CONFLICT ("code") DO UPDATE');
     expect(execute.mock.calls[1]?.[0].text).toContain('INSERT INTO "app"."stocks"');
     expect(execute.mock.calls[1]?.[0].text).toContain('corpaction_active');
     expect(execute.mock.calls[1]?.[0].text).toContain('is_tradeable');
     expect(execute.mock.calls[1]?.[0].text).toContain('indexes_json');
+    expect(execute.mock.calls[2]?.[0].text).toContain("market.security_reference_history");
   });
 
   it("replaces flattened fundamental keystats rows as latest current state", async () => {

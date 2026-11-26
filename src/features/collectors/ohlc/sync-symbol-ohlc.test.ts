@@ -44,10 +44,10 @@ describe("syncSymbolOhlc", () => {
               high: 100,
               low: 85,
               close: 95,
-              volume: 150,
-              value: 3000,
-              frequency: 8,
-              foreign_buy: 15,
+              volume: 150.4,
+              value: 3000.6,
+              frequency: 8.2,
+              foreign_buy: 15.4,
               foreign_sell: 5,
               net_foreign: 10,
             },
@@ -85,7 +85,17 @@ describe("syncSymbolOhlc", () => {
     });
     expect(listExistingTradingDates).toHaveBeenCalledWith("BBCA");
     expect(ensureStocks).toHaveBeenCalledWith(["BBCA"]);
-    expect(upsertMany).toHaveBeenCalledTimes(1);
+    expect(upsertMany).toHaveBeenCalledWith([
+      expect.anything(),
+      expect.objectContaining({
+        stockSymbol: "BBCA",
+        date: "2026-03-17",
+        volume: BigInt(150),
+        value: BigInt(3001),
+        frequency: 8,
+        foreignBuy: BigInt(15),
+      }),
+    ]);
   });
 
   it("skips when the requested range is already up to date", async () => {

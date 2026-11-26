@@ -97,6 +97,10 @@ export function buildOhlcFetchDates(params: {
   return fetchDates;
 }
 
+function toRoundedBigInt(value: number) {
+  return BigInt(Math.round(value || 0));
+}
+
 function mapStockbitRowToLegacyPayload(
   symbol: string,
   row: StockbitHistoricalRow,
@@ -108,12 +112,12 @@ function mapStockbitRowToLegacyPayload(
     high: Number(row.high || 0),
     low: Number(row.low || 0),
     close: Number(row.close || 0),
-    volume: BigInt(row.volume || 0),
-    value: BigInt(row.value || 0),
-    frequency: row.frequency || 0,
-    foreignBuy: BigInt(row.foreign_buy || 0),
-    foreignSell: BigInt(row.foreign_sell || 0),
-    netForeign: BigInt(row.net_foreign || 0),
+    volume: toRoundedBigInt(row.volume),
+    value: toRoundedBigInt(row.value),
+    frequency: Math.round(row.frequency || 0),
+    foreignBuy: toRoundedBigInt(row.foreign_buy),
+    foreignSell: toRoundedBigInt(row.foreign_sell),
+    netForeign: toRoundedBigInt(row.net_foreign),
   };
 }
 

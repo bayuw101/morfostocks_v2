@@ -85,13 +85,13 @@ describe("ownership pdf parser", () => {
       const ftagRemoved = changes.find(
         (row) =>
           row.stockSymbol === "AADI" &&
-          row.investorName === "FTAG INVESTMENT BANK LTD" &&
+          row.investorName === "FTAG INVESTMENT BANK LIMITED" &&
           row.changeType === "removed",
       );
       const bosDecrease = changes.find(
         (row) =>
           row.stockSymbol === "BRPT" &&
-          row.investorName === "BOS LTD S/A ANBO HOLDINGS LIMITED" &&
+          row.investorName === "BOS LIMITED S A ANBO HOLDING LIMITED" &&
           row.changeType === "decrease",
       );
       const bankOfSingaporeRemoved = changes.find(
